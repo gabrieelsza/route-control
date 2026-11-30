@@ -1,6 +1,8 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
   addRouteStopSchema,
+  changeRouteDriverSchema,
+  closeRouteSchema,
   createRouteSchema,
   listRoutesQuerySchema,
   reorderRouteStopsSchema,
@@ -57,6 +59,7 @@ export const routeController = {
   ) {
     const result = await routeService.removeStopFromRoute(
       request.auth!.tenantId!,
+      request.auth!.userId,
       request.params.id,
       request.params.stopId
     );
@@ -90,6 +93,27 @@ export const routeController = {
 
   async cancelRoute(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const result = await routeService.cancelRoute(request.auth!.tenantId!, request.params.id);
+    return reply.status(200).send(result);
+  },
+
+  async changeDriver(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
+    const input = changeRouteDriverSchema.parse(request.body);
+    const result = await routeService.changeRouteDriver(
+      request.auth!.tenantId!,
+      request.params.id,
+      input
+    );
+    return reply.status(200).send(result);
+  },
+
+  async closeRoute(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
+    const input = closeRouteSchema.parse(request.body ?? {});
+    const result = await routeService.closeRouteManually(
+      request.auth!.tenantId!,
+      request.auth!.userId,
+      request.params.id,
+      input
+    );
     return reply.status(200).send(result);
   },
 };

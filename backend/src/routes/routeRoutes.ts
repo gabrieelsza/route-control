@@ -47,6 +47,16 @@ export async function routeRoutes(app: FastifyInstance): Promise<void> {
     { preHandler },
     routeController.unpublishRoute
   );
+  app.patch<{ Params: { id: string } }>(
+    '/api/routes/:id/driver',
+    { preHandler },
+    routeController.changeDriver
+  );
+  app.post<{ Params: { id: string } }>(
+    '/api/routes/:id/close',
+    { preHandler },
+    routeController.closeRoute
+  );
   app.post<{ Params: { id: string } }>(
     '/api/routes/:id/cancel',
     { preHandler },

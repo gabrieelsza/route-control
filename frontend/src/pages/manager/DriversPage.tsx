@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Pencil, Plus, Power, Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Field';
@@ -219,10 +220,19 @@ export function DriversPage() {
                   possui {routesWarning.routes.length} rota(s) liberada(s) ou em andamento.
                   Reatribua ou encerre essas rotas para não travar a operação:
                 </p>
-                <ul className="mt-2 space-y-1 text-xs font-mono-tech text-[var(--fg-muted)]">
+                <ul className="mt-2 space-y-1.5 text-xs font-mono-tech text-[var(--fg-muted)]">
                   {routesWarning.routes.map((route) => (
-                    <li key={route.id}>
-                      • {route.routeDate} — {route.title} [{route.status === 'IN_PROGRESS' ? 'EM ANDAMENTO' : 'LIBERADA'}]
+                    <li key={route.id} className="flex flex-wrap items-center gap-2">
+                      <span>
+                        • {route.routeDate} — {route.title} [
+                        {route.status === 'IN_PROGRESS' ? 'EM ANDAMENTO' : 'LIBERADA'}]
+                      </span>
+                      <Link
+                        to={`/app/rotas/${route.id}`}
+                        className="text-[var(--fg-primary)] underline hover:opacity-80"
+                      >
+                        GERENCIAR ROTA →
+                      </Link>
                     </li>
                   ))}
                 </ul>

@@ -185,6 +185,12 @@ export function RoutesPage() {
                       {route.title}
                     </Link>
                     <StatusBadge status={route.status} />
+                    {(route.status === 'PUBLISHED' || route.status === 'IN_PROGRESS') &&
+                      !route.driver.active && (
+                        <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] border border-[#c98a1a]/70 text-[#c98a1a]">
+                          MOTORISTA INATIVO
+                        </span>
+                      )}
                     {route.returnToBase && (
                       <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-muted)]">
                         RETORNO À BASE
@@ -227,7 +233,11 @@ export function RoutesPage() {
                     size="compact"
                     onClick={() => navigate(`/app/rotas/${route.id}`)}
                   >
-                    {route.status === 'DRAFT' ? 'Planejar / Otimizar' : 'Abrir Rota'}
+                    {route.status === 'DRAFT'
+                      ? 'Planejar / Otimizar'
+                      : route.status === 'PUBLISHED' || route.status === 'IN_PROGRESS'
+                        ? 'Gerenciar Rota'
+                        : 'Ver Detalhes'}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Button>
                 </div>

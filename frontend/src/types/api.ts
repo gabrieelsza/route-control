@@ -405,6 +405,32 @@ export interface OptimizeRouteResponse extends RouteDetailResponse {
   optimizationMeta: OptimizationMeta;
 }
 
+export interface DriverChangeSummary {
+  previousDriverId: string;
+  previousDriverName: string;
+  newDriverId: string;
+  newDriverName: string;
+  preservedCompletedStopsCount: number;
+}
+
+export interface ChangeRouteDriverResponse extends RouteDetailResponse {
+  driverChange: DriverChangeSummary;
+}
+
+export interface RouteClosureSummary {
+  returnedToPoolCount: number;
+  completedCount: number;
+  failedCount: number;
+}
+
+export interface CloseRouteResponse extends RouteDetailResponse {
+  closureSummary: RouteClosureSummary;
+}
+
+export interface CloseRoutePayload {
+  notes?: string;
+}
+
 export interface RoutesListResponse {
   items: RouteSummaryItem[];
 }

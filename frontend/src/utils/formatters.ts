@@ -35,3 +35,23 @@ export function getTodayDateInput(): string {
   const day = String(now.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+
+export function formatTimeBR(isoTimestamp: string | null | undefined): string {
+  if (!isoTimestamp) return '—';
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+const FAILURE_REASON_LABELS: Record<string, string> = {
+  RECIPIENT_ABSENT: 'Destinatário ausente',
+  ADDRESS_NOT_FOUND: 'Endereço não encontrado',
+  REFUSED: 'Recusa no recebimento',
+  ESTABLISHMENT_CLOSED: 'Estabelecimento fechado',
+  OTHER: 'Outro motivo',
+};
+
+export function formatFailureReason(reason: string | null | undefined): string {
+  if (!reason) return 'Ocorrência registrada';
+  return FAILURE_REASON_LABELS[reason] ?? reason;
+}

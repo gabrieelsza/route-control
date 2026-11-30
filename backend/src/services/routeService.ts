@@ -6,6 +6,8 @@ import { routeRepository, type RouteDetailRecord } from '../repositories/routeRe
 import { tenantRepository } from '../repositories/tenantRepository.js';
 import type {
   AddRouteStopInput,
+  ChangeRouteDriverInput,
+  CloseRouteInput,
   CreateRouteInput,
   ListRoutesQuery,
   ReorderRouteStopsInput,
@@ -457,7 +459,10 @@ export const routeService = {
   },
 
   /**
-   * RF-008: Adiciona uma entrega disponível em rota em Rascunho (Pacote 5 expandirá para rotas ativas).
+   * RF-008 / RF-011 / RN-006:
+   * Adiciona uma entrega disponível em rota DRAFT, PUBLISHED ou IN_PROGRESS.
+   * Em rotas ativas (PUBLISHED/IN_PROGRESS), a entrega passa imediatamente para IN_ROUTE
+   * com registro em delivery_status_logs e aparece na lista do motorista.
    */
   async addStopToRoute(tenantId: string, userId: string, routeId: string, input: AddRouteStopInput) {
     const existing = await routeRepository.findDetailById(tenantId, routeId);
@@ -465,11 +470,11 @@ export const routeService = {
       throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada nesta empresa.');
     }
 
-    if (existing.status !== 'DRAFT') {
+    if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
       throw new AppError(
         409,
-        'ROUTE_NOT_DRAFT',
-        'A inclusão de paradas neste fluxo está habilitada para rotas em Rascunho.'
+        'ROUTE_CLOSED',
+        'Não é possível adicionar paradas a uma rota já concluída ou cancelada.'
       );
     }
 
@@ -480,6 +485,9 @@ export const routeService = {
         `Uma rota suporta no máximo ${MAX_STOPS_PER_ROUTE} paradas no MVP.`
       );
     }
+
+    const isActiveRoute = existing.status === 'PUBLISHED' || existing.status === 'IN_PROGRESS';
+    const targetDeliveryStatus = isActiveRoute ? 'IN_ROUTE' : 'PENDING';
 
     await prisma.$transaction(async (tx) => {
       const delivery = await tx.delivery.findFirst({
@@ -511,7 +519,7 @@ export const routeService = {
           ? Math.max(...existing.stops.map((s) => s.sequenceOrder)) + 1
           : 1;
 
-      await tx.routeStop.create({
+      const createdStop = await tx.routeStop.create({
         data: {
           tenantId,
           routeId,
@@ -527,10 +535,26 @@ export const routeService = {
             tenantId,
             deliveryId: delivery.id,
             routeId,
+            routeStopId: createdStop.id,
             changedByUserId: userId,
             previousStatus: 'FAILED',
-            newStatus: 'PENDING',
-            notes: 'Reagendada em nova rota.',
+            newStatus: targetDeliveryStatus,
+            notes: isActiveRoute
+              ? 'Reagendada e incluída em rota ativa pelo gestor.'
+              : 'Reagendada em nova rota.',
+          },
+        });
+      } else if (isActiveRoute) {
+        await tx.deliveryStatusLog.create({
+          data: {
+            tenantId,
+            deliveryId: delivery.id,
+            routeId,
+            routeStopId: createdStop.id,
+            changedByUserId: userId,
+            previousStatus: delivery.status,
+            newStatus: targetDeliveryStatus,
+            notes: 'Entrega incluída em rota ativa pelo gestor.',
           },
         });
       }
@@ -539,31 +563,33 @@ export const routeService = {
         where: { id: delivery.id },
         data: {
           currentRouteId: routeId,
-          status: 'PENDING',
+          status: targetDeliveryStatus,
         },
       });
     });
 
     const refreshed = await recalculateSequenceEstimates(tenantId, routeId, {
-      resetBaseline: true,
+      resetBaseline: existing.status === 'DRAFT',
     });
     return serializeRouteDetail(refreshed!);
   },
 
   /**
-   * RF-008: Remove uma parada de rota em Rascunho e devolve a entrega ao pool livre.
+   * RF-008 / RF-011 / RN-011:
+   * Remove uma parada não concluída de rota DRAFT, PUBLISHED ou IN_PROGRESS e devolve a entrega ao pool livre.
+   * Paradas já concluídas (COMPLETED) permanecem inviolavelmente travadas (409 COMPLETED_STOP_LOCKED).
    */
-  async removeStopFromRoute(tenantId: string, routeId: string, stopId: string) {
+  async removeStopFromRoute(tenantId: string, userId: string, routeId: string, stopId: string) {
     const existing = await routeRepository.findDetailById(tenantId, routeId);
     if (!existing) {
       throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada nesta empresa.');
     }
 
-    if (existing.status !== 'DRAFT') {
+    if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
       throw new AppError(
         409,
-        'ROUTE_NOT_DRAFT',
-        'A remoção direta de paradas neste fluxo está habilitada para rotas em Rascunho.'
+        'ROUTE_CLOSED',
+        'Não é possível remover paradas de uma rota já concluída ou cancelada.'
       );
     }
 
@@ -576,14 +602,40 @@ export const routeService = {
       throw new AppError(
         409,
         'COMPLETED_STOP_LOCKED',
-        'Paradas já concluídas não podem ser removidas.'
+        'Paradas já concluídas permanecem travadas e não podem ser removidas.'
       );
     }
 
+    const isActiveRoute = existing.status === 'PUBLISHED' || existing.status === 'IN_PROGRESS';
+
     await prisma.$transaction(async (tx) => {
-      await tx.routeStop.delete({
-        where: { id: stop.id },
-      });
+      if (isActiveRoute) {
+        // Soft-remove em rotas ativas para preservar trilha de auditoria (RN-011 / RNF-004)
+        await tx.routeStop.update({
+          where: { id: stop.id },
+          data: { status: 'REMOVED' },
+        });
+
+        await tx.deliveryStatusLog.create({
+          data: {
+            tenantId,
+            deliveryId: stop.deliveryId,
+            routeId,
+            routeStopId: stop.id,
+            changedByUserId: userId,
+            previousStatus: stop.delivery.status,
+            newStatus: 'PENDING',
+            notes:
+              stop.status === 'FAILED'
+                ? 'Parada com falha removida de rota ativa pelo gestor e devolvida para reagendamento.'
+                : 'Parada pendente removida de rota ativa pelo gestor.',
+          },
+        });
+      } else {
+        await tx.routeStop.delete({
+          where: { id: stop.id },
+        });
+      }
 
       await tx.delivery.update({
         where: { id: stop.deliveryId },
@@ -609,7 +661,7 @@ export const routeService = {
     });
 
     const refreshed = await recalculateSequenceEstimates(tenantId, routeId, {
-      resetBaseline: true,
+      resetBaseline: existing.status === 'DRAFT',
     });
     return serializeRouteDetail(refreshed!);
   },
@@ -1003,5 +1055,192 @@ export const routeService = {
 
     const refreshed = (await routeRepository.findDetailById(tenantId, routeId))!;
     return serializeRouteDetail(refreshed);
+  },
+
+  /**
+   * RF-011 / RN-011:
+   * Troca o motorista responsável por uma rota DRAFT, PUBLISHED ou IN_PROGRESS.
+   * Todas as entregas já concluídas preservam seu registro original em completedByDriverId;
+   * o novo motorista assume imediatamente a visualização da rota e das paradas restantes.
+   */
+  async changeRouteDriver(
+    tenantId: string,
+    routeId: string,
+    input: ChangeRouteDriverInput
+  ) {
+    const existing = await routeRepository.findDetailById(tenantId, routeId);
+    if (!existing) {
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada nesta empresa.');
+    }
+
+    if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
+      throw new AppError(
+        409,
+        'ROUTE_CLOSED',
+        'Não é possível trocar o motorista de uma rota já concluída ou cancelada.'
+      );
+    }
+
+    const newDriver = await resolveActiveDriver(tenantId, input.driverId);
+    const completedStops = existing.stops.filter((s) => s.status === 'COMPLETED');
+
+    await prisma.$transaction(async (tx) => {
+      // RN-011: garante preservação explícita de autoria nas paradas já concluídas antes da troca
+      await tx.routeStop.updateMany({
+        where: {
+          tenantId,
+          routeId,
+          status: 'COMPLETED',
+          completedByDriverId: null,
+        },
+        data: {
+          completedByDriverId: existing.driverId,
+        },
+      });
+
+      if (existing.driverId !== newDriver.id) {
+        await tx.route.update({
+          where: { id: routeId },
+          data: {
+            driverId: newDriver.id,
+          },
+        });
+      }
+    });
+
+    const refreshed = (await routeRepository.findDetailById(tenantId, routeId))!;
+    return {
+      ...serializeRouteDetail(refreshed),
+      driverChange: {
+        previousDriverId: existing.driverId,
+        previousDriverName: existing.driver.name,
+        newDriverId: newDriver.id,
+        newDriverName: newDriver.name,
+        preservedCompletedStopsCount: completedStops.length,
+      },
+    };
+  },
+
+  /**
+   * RF-011 / RN-011 / RN-013 / RN-016:
+   * Encerra manualmente uma rota PUBLISHED ou IN_PROGRESS por imprevisto operacional.
+   * - Paradas PENDING viram REMOVED e suas entregas voltam ao pool livre (PENDING, currentRouteId=null) com log.
+   * - Paradas FAILED permanecem registradas na rota encerrada e suas entregas ficam livres (currentRouteId=null) para reagendamento.
+   * - Paradas COMPLETED permanecem travadas com autoria original (completedByDriverId) e entrega COMPLETED desvinculada de rota ativa.
+   */
+  async closeRouteManually(
+    tenantId: string,
+    userId: string,
+    routeId: string,
+    input: CloseRouteInput = {}
+  ) {
+    const existing = await routeRepository.findDetailById(tenantId, routeId);
+    if (!existing) {
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada nesta empresa.');
+    }
+
+    assertRouteTransition(
+      existing.status,
+      'COMPLETED',
+      'Somente rotas Liberadas ou Em Andamento podem ser encerradas manualmente.'
+    );
+
+    const pendingStops = existing.stops.filter((s) => s.status === 'PENDING');
+    const failedStops = existing.stops.filter((s) => s.status === 'FAILED');
+    const completedStops = existing.stops.filter((s) => s.status === 'COMPLETED');
+
+    await prisma.$transaction(async (tx) => {
+      // Preserva autoria original em concluídas (RN-011)
+      await tx.routeStop.updateMany({
+        where: {
+          tenantId,
+          routeId,
+          status: 'COMPLETED',
+          completedByDriverId: null,
+        },
+        data: {
+          completedByDriverId: existing.driverId,
+        },
+      });
+
+      // RN-016: paradas pendentes são desvinculadas (REMOVED) e entregas retornam ao pool livre (PENDING)
+      for (const stop of pendingStops) {
+        await tx.routeStop.update({
+          where: { id: stop.id },
+          data: { status: 'REMOVED' },
+        });
+
+        await tx.delivery.update({
+          where: { id: stop.deliveryId },
+          data: {
+            status: 'PENDING',
+            currentRouteId: null,
+          },
+        });
+
+        await tx.deliveryStatusLog.create({
+          data: {
+            tenantId,
+            deliveryId: stop.deliveryId,
+            routeId,
+            routeStopId: stop.id,
+            changedByUserId: userId,
+            previousStatus: stop.delivery.status,
+            newStatus: 'PENDING',
+            notes: input.notes
+              ? `Rota encerrada manualmente pelo gestor: ${input.notes}`
+              : 'Rota encerrada manualmente pelo gestor; entrega devolvida para reagendamento.',
+          },
+        });
+      }
+
+      // RN-013: entregas FAILED ficam livres para reagendamento (currentRouteId=null), preservando status FAILED e histórico na rota
+      if (failedStops.length > 0) {
+        await tx.delivery.updateMany({
+          where: {
+            tenantId,
+            id: { in: failedStops.map((s) => s.deliveryId) },
+            currentRouteId: routeId,
+          },
+          data: {
+            currentRouteId: null,
+            status: 'FAILED',
+          },
+        });
+      }
+
+      // Entregas COMPLETED preservam status COMPLETED e limpam vínculo de rota ativa
+      if (completedStops.length > 0) {
+        await tx.delivery.updateMany({
+          where: {
+            tenantId,
+            id: { in: completedStops.map((s) => s.deliveryId) },
+            currentRouteId: routeId,
+          },
+          data: {
+            currentRouteId: null,
+            status: 'COMPLETED',
+          },
+        });
+      }
+
+      await tx.route.update({
+        where: { id: routeId },
+        data: {
+          status: 'COMPLETED',
+          completedAt: new Date(),
+        },
+      });
+    });
+
+    const refreshed = (await routeRepository.findDetailById(tenantId, routeId))!;
+    return {
+      ...serializeRouteDetail(refreshed),
+      closureSummary: {
+        returnedToPoolCount: pendingStops.length,
+        completedCount: completedStops.length,
+        failedCount: failedStops.length,
+      },
+    };
   },
 };

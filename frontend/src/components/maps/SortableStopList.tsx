@@ -17,6 +17,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowDown, ArrowUp, GripVertical, Lock, MapPinOff, Trash2 } from 'lucide-react';
 import type { RouteStopDetail } from '../../types/api';
+import { formatFailureReason, formatTimeBR } from '../../utils/formatters';
 import { StatusBadge } from '../ui/StatusBadge';
 
 interface SortableStopListProps {
@@ -134,6 +135,28 @@ function SortableStopRow({
           {(stop.delivery.recipientPhone || stop.delivery.notes) && (
             <p className="mt-1 text-[11px] text-[var(--fg-muted)]">
               {[stop.delivery.recipientPhone, stop.delivery.notes].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {stop.status === 'COMPLETED' && (
+            <p className="mt-1.5 font-mono-tech text-[11px] text-[#2f7d4c]">
+              {[
+                stop.completedByDriverName ? `CONCLUÍDA POR ${stop.completedByDriverName}` : 'CONCLUÍDA',
+                stop.executedAt ? `ÀS ${formatTimeBR(stop.executedAt)}` : null,
+                stop.receiverName ? `RECEBEDOR: ${stop.receiverName}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+          {stop.status === 'FAILED' && (
+            <p className="mt-1.5 font-mono-tech text-[11px] text-[#ff0000]">
+              {[
+                `OCORRÊNCIA: ${formatFailureReason(stop.failureReason)}`,
+                stop.executedAt ? `ÀS ${formatTimeBR(stop.executedAt)}` : null,
+                stop.executionNotes ? stop.executionNotes : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           )}
         </div>

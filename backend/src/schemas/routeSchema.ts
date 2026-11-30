@@ -85,8 +85,24 @@ export const reorderRouteStopsSchema = z.object({
     .min(1, 'Informe a lista ordenada de paradas.'),
 });
 
+export const changeRouteDriverSchema = z.object({
+  driverId: z
+    .string({ required_error: 'Selecione um motorista ativo.' })
+    .trim()
+    .min(1, 'Selecione um motorista ativo.'),
+});
+
+export const closeRouteSchema = z
+  .object({
+    notes: optionalTrimmedString(300),
+  })
+  .optional()
+  .default({});
+
 export type ListRoutesQuery = z.infer<typeof listRoutesQuerySchema>;
 export type CreateRouteInput = z.infer<typeof createRouteSchema>;
 export type UpdateRouteInput = z.infer<typeof updateRouteSchema>;
 export type AddRouteStopInput = z.infer<typeof addRouteStopSchema>;
 export type ReorderRouteStopsInput = z.infer<typeof reorderRouteStopsSchema>;
+export type ChangeRouteDriverInput = z.infer<typeof changeRouteDriverSchema>;
+export type CloseRouteInput = z.infer<typeof closeRouteSchema>;

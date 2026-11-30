@@ -1,4 +1,7 @@
 import type {
+  ChangeRouteDriverResponse,
+  CloseRoutePayload,
+  CloseRouteResponse,
   CreateRoutePayload,
   OptimizeRouteResponse,
   RouteDetailResponse,
@@ -85,6 +88,22 @@ export const routeService = {
   cancelRoute(routeId: string) {
     return apiRequest<RouteDetailResponse>(`/routes/${routeId}/cancel`, {
       method: 'POST',
+    });
+  },
+
+  changeDriver(routeId: string, driverId: string) {
+    return apiRequest<ChangeRouteDriverResponse>(`/routes/${routeId}/driver`, {
+      method: 'PATCH',
+      body: JSON.stringify({ driverId }),
+    });
+  },
+
+  closeRoute(routeId: string, payload?: CloseRoutePayload) {
+    return apiRequest<CloseRouteResponse>(`/routes/${routeId}/close`, {
+      method: 'POST',
+      ...(payload && payload.notes?.trim()
+        ? { body: JSON.stringify({ notes: payload.notes.trim() }) }
+        : {}),
     });
   },
 };

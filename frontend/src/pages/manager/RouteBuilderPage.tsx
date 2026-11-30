@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
+  Flag,
   MapPinOff,
   Plus,
   RotateCcw,
   Save,
   Send,
   Sparkles,
+  UserRoundCog,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -25,11 +28,12 @@ import { companyService } from '../../services/companyService';
 import { deliveryService } from '../../services/deliveryService';
 import { driverManagementService } from '../../services/driverManagementService';
 import { routeService } from '../../services/routeService';
-import type { OptimizationMeta } from '../../types/api';
+import type { OptimizationMeta, RouteStopDetail } from '../../types/api';
 import {
   formatDateBR,
   formatDistance,
   formatDuration,
+  formatTimeBR,
   getTodayDateInput,
 } from '../../utils/formatters';
 import { MANAGER_NAV_ITEMS } from './managerNav';
@@ -77,6 +81,13 @@ export function RouteBuilderPage() {
   const [addStopModalOpen, setAddStopModalOpen] = useState(false);
   const [modalDeliverySearch, setModalDeliverySearch] = useState('');
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
+
+  // Modais de Gestão de Imprevistos em Rota Ativa (Pacote 5 — RF-011 / RN-011 / RN-016)
+  const [changeDriverModalOpen, setChangeDriverModalOpen] = useState(false);
+  const [newDriverId, setNewDriverId] = useState('');
+  const [closeRouteModalOpen, setCloseRouteModalOpen] = useState(false);
+  const [closeRouteNotes, setCloseRouteNotes] = useState('');
+  const [removeStopTarget, setRemoveStopTarget] = useState<RouteStopDetail | null>(null);
 
   // Consultas compartilhadas
   const { data: companyData } = useQuery({
@@ -141,6 +152,7 @@ export function RouteBuilderPage() {
       queryClient.invalidateQueries({ queryKey: ['route', id] });
     }
     queryClient.invalidateQueries({ queryKey: ['deliveries'] });
+    queryClient.invalidateQueries({ queryKey: ['drivers'] });
     queryClient.invalidateQueries({ queryKey: ['company', 'summary'] });
   }
 
@@ -250,6 +262,7 @@ export function RouteBuilderPage() {
     mutationFn: (stopId: string) => routeService.removeStop(id!, stopId),
     onSuccess: (updated) => {
       queryClient.setQueryData(['route', id], updated);
+      setRemoveStopTarget(null);
       invalidateRouteQueries();
       setFeedback({
         type: 'success',
@@ -257,6 +270,7 @@ export function RouteBuilderPage() {
       });
     },
     onError: (err) => {
+      setRemoveStopTarget(null);
       setFeedback({
         type: 'error',
         text: extractErrorMessage(err, 'Não foi possível remover a parada.'),
@@ -316,6 +330,59 @@ export function RouteBuilderPage() {
       setFeedback({
         type: 'error',
         text: extractErrorMessage(err, 'Não foi possível cancelar a rota.'),
+      });
+    },
+  });
+
+  const changeDriverMutation = useMutation({
+    mutationFn: (targetDriverId: string) => routeService.changeDriver(id!, targetDriverId),
+    onSuccess: (res) => {
+      queryClient.setQueryData(['route', id], { route: res.route, stops: res.stops });
+      setChangeDriverModalOpen(false);
+      setNewDriverId('');
+      invalidateRouteQueries();
+      const preservedMsg =
+        res.driverChange.preservedCompletedStopsCount > 0
+          ? ` ${res.driverChange.preservedCompletedStopsCount} entrega(s) já concluída(s) preservada(s) no histórico de ${res.driverChange.previousDriverName}.`
+          : '';
+      setFeedback({
+        type: 'success',
+        text: `Motorista alterado para ${res.driverChange.newDriverName}.${preservedMsg}`,
+      });
+    },
+    onError: (err) => {
+      setChangeDriverModalOpen(false);
+      setFeedback({
+        type: 'error',
+        text: extractErrorMessage(err, 'Não foi possível trocar o motorista da rota.'),
+      });
+    },
+  });
+
+  const closeRouteMutation = useMutation({
+    mutationFn: () =>
+      routeService.closeRoute(id!, {
+        notes: closeRouteNotes.trim() || undefined,
+      }),
+    onSuccess: (res) => {
+      queryClient.setQueryData(['route', id], { route: res.route, stops: res.stops });
+      setCloseRouteModalOpen(false);
+      setCloseRouteNotes('');
+      invalidateRouteQueries();
+      const returnedText =
+        res.closureSummary.returnedToPoolCount > 0
+          ? ` ${res.closureSummary.returnedToPoolCount} entrega(s) pendente(s) devolvida(s) à carteira para reagendamento.`
+          : '';
+      setFeedback({
+        type: 'success',
+        text: `Rota encerrada manualmente.${returnedText}`,
+      });
+    },
+    onError: (err) => {
+      setCloseRouteModalOpen(false);
+      setFeedback({
+        type: 'error',
+        text: extractErrorMessage(err, 'Não foi possível encerrar a rota manualmente.'),
       });
     },
   });
@@ -569,18 +636,22 @@ export function RouteBuilderPage() {
     );
   }
 
-  // ==================== MODO PLANEJAMENTO / OTIMIZAÇÃO (/app/rotas/:id) ====================
+  // ==================== MODO PLANEJAMENTO / GESTÃO ATIVA (/app/rotas/:id) ====================
   const route = routeDetail?.route;
   const stops = routeDetail?.stops ?? [];
   const isDraft = route?.status === 'DRAFT';
   const isPublished = route?.status === 'PUBLISHED';
+  const isInProgress = route?.status === 'IN_PROGRESS';
+  const isActiveRoute = isPublished || isInProgress;
   const isClosed = route?.status === 'COMPLETED' || route?.status === 'CANCELLED';
   const canReorder = Boolean(route && !isClosed);
+  const canAddOrRemoveStops = Boolean(route && !isClosed);
   const canPublish = Boolean(isDraft && stops.length > 0);
   const canUnpublish = Boolean(isPublished && route && route.counts.completed === 0);
   const canCancel = Boolean(
     route && (isDraft || (isPublished && route.counts.completed === 0))
   );
+  const alternativeActiveDrivers = activeDrivers.filter((d) => d.id !== route?.driverId);
 
   const isAnyMutationRunning =
     updateMetaMutation.isPending ||
@@ -590,18 +661,44 @@ export function RouteBuilderPage() {
     removeStopMutation.isPending ||
     publishMutation.isPending ||
     unpublishMutation.isPending ||
-    cancelMutation.isPending;
+    cancelMutation.isPending ||
+    changeDriverMutation.isPending ||
+    closeRouteMutation.isPending;
+
+  function openChangeDriverModal() {
+    const firstAlternative = alternativeActiveDrivers[0]?.id ?? '';
+    setNewDriverId(firstAlternative);
+    setChangeDriverModalOpen(true);
+  }
+
+  function handleRequestRemoveStop(stopId: string) {
+    setFeedback(null);
+    if (isDraft) {
+      removeStopMutation.mutate(stopId);
+      return;
+    }
+    const target = stops.find((s) => s.id === stopId) ?? null;
+    if (target && target.status !== 'COMPLETED') {
+      setRemoveStopTarget(target);
+    }
+  }
+
+  const sectionTagLabel = isActiveRoute
+    ? 'GESTÃO DE ROTA ATIVA'
+    : isClosed
+      ? 'ROTA ENCERRADA'
+      : 'PLANEJAMENTO DE ROTA';
 
   return (
     <AppShell
       contextLabel={route ? formatDateBR(route.routeDate) : 'ROTA'}
-      sectionTag="PLANEJAMENTO DE ROTA"
+      sectionTag={sectionTagLabel}
       title={route?.title ?? 'CARREGANDO ROTA...'}
       subtitle={
         route
           ? `Motorista: ${route.driver.name}${
               route.driver.vehicleInfo ? ` (${route.driver.vehicleInfo})` : ''
-            } · Saída: ${route.originAddress}`
+            }${!route.driver.active ? ' [INATIVO]' : ''} · Saída: ${route.originAddress}`
           : undefined
       }
       navItems={MANAGER_NAV_ITEMS}
@@ -612,7 +709,7 @@ export function RouteBuilderPage() {
             Rotas
           </Button>
 
-          {route && !isClosed && stops.length > 0 && (
+          {route && !isClosed && route.counts.pending > 0 && (
             <Button
               variant="outline"
               size="compact"
@@ -638,6 +735,33 @@ export function RouteBuilderPage() {
             >
               <Send className="w-4 h-4" />
               {publishMutation.isPending ? 'Liberando...' : 'Liberar Rota'}
+            </Button>
+          )}
+
+          {isActiveRoute && (
+            <Button
+              variant="outline"
+              size="compact"
+              disabled={isAnyMutationRunning}
+              onClick={openChangeDriverModal}
+            >
+              <UserRoundCog className="w-4 h-4" />
+              Trocar Motorista
+            </Button>
+          )}
+
+          {isActiveRoute && (
+            <Button
+              variant="danger"
+              size="compact"
+              disabled={isAnyMutationRunning}
+              onClick={() => {
+                setCloseRouteNotes('');
+                setCloseRouteModalOpen(true);
+              }}
+            >
+              <Flag className="w-4 h-4" />
+              Encerrar Rota
             </Button>
           )}
 
@@ -699,7 +823,50 @@ export function RouteBuilderPage() {
                 Invisível para o motorista até você clicar em <strong>Liberar Rota</strong>.
               </span>
             )}
+            {isActiveRoute && (
+              <span className="text-xs text-[var(--fg-muted)]">
+                Rota ativa: alterações em paradas pendentes ou troca de motorista refletem
+                imediatamente para o motorista. Paradas concluídas permanecem travadas.
+              </span>
+            )}
+            {route.status === 'COMPLETED' && route.completedAt && (
+              <span className="font-mono-tech text-[11px] text-[var(--fg-muted)]">
+                ENCERRADA ÀS {formatTimeBR(route.completedAt)}
+              </span>
+            )}
           </div>
+
+          {/* Alerta de Motorista Desativado em Rota Ativa (RN-003 + RF-011) */}
+          {isActiveRoute && !route.driver.active && (
+            <div
+              role="alert"
+              className="ruled-box p-4 border-[#c98a1a] bg-[#c98a1a]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-[#c98a1a] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-mono-tech text-[11px] text-[#c98a1a]">
+                    [ MOTORISTA DESATIVADO ]
+                  </p>
+                  <p className="mt-1 text-sm text-[var(--fg-primary)]">
+                    O motorista <strong>{route.driver.name}</strong> está desativado e não consegue
+                    acessar esta rota. Reatribua para outro motorista ativo ou encerre a rota
+                    manualmente.
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="compact"
+                className="shrink-0"
+                disabled={isAnyMutationRunning}
+                onClick={openChangeDriverModal}
+              >
+                <UserRoundCog className="w-4 h-4" />
+                Reatribuir Agora
+              </Button>
+            </div>
+          )}
 
           {feedback && (
             <div
@@ -800,7 +967,7 @@ export function RouteBuilderPage() {
                     </p>
                   </div>
 
-                  {isDraft && (
+                  {canAddOrRemoveStops && (
                     <Button
                       variant="outline"
                       size="compact"
@@ -808,7 +975,7 @@ export function RouteBuilderPage() {
                       onClick={() => setAddStopModalOpen(true)}
                     >
                       <Plus className="w-4 h-4" />
-                      Adicionar Entrega
+                      {isActiveRoute ? 'Incluir Entrega Urgente' : 'Adicionar Entrega'}
                     </Button>
                   )}
                 </div>
@@ -816,18 +983,75 @@ export function RouteBuilderPage() {
                 <SortableStopList
                   stops={stops}
                   canReorder={canReorder}
-                  canRemove={isDraft}
+                  canRemove={canAddOrRemoveStops}
                   isBusy={isAnyMutationRunning}
                   onReorder={(orderedStopIds) => {
                     setFeedback(null);
                     reorderMutation.mutate(orderedStopIds);
                   }}
-                  onRemoveStop={(stopId) => {
-                    setFeedback(null);
-                    removeStopMutation.mutate(stopId);
-                  }}
+                  onRemoveStop={handleRequestRemoveStop}
                 />
               </section>
+
+              {/* Painel de Gestão de Imprevistos em Rota Ativa (RF-011 / RN-011 / RN-016) */}
+              {isActiveRoute && (
+                <section className="ruled-box p-5 bg-[var(--bg-surface)] space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <MonoLabel dotColor={isInProgress ? 'red' : 'amber'}>
+                      GESTÃO DE IMPREVISTOS (ROTA ATIVA)
+                    </MonoLabel>
+                    {route.counts.completed > 0 && (
+                      <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] border border-[#2f7d4c]/60 text-[#2f7d4c]">
+                        {route.counts.completed} CONCLUÍDA{route.counts.completed === 1 ? '' : 'S'}{' '}
+                        TRAVADA{route.counts.completed === 1 ? '' : 'S'}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-[var(--fg-muted)] leading-relaxed">
+                    Trate urgências, cancelamentos ou quebras de veículo sem comprometer o histórico.
+                    Entregas já concluídas permanecem travadas com a autoria do motorista original.
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <Button
+                      variant="outline"
+                      size="compact"
+                      className="justify-start"
+                      disabled={isAnyMutationRunning}
+                      onClick={() => setAddStopModalOpen(true)}
+                    >
+                      <Plus className="w-4 h-4" />
+                      Incluir Entrega
+                    </Button>
+
+                    <Button
+                      variant="outline"
+                      size="compact"
+                      className="justify-start"
+                      disabled={isAnyMutationRunning}
+                      onClick={openChangeDriverModal}
+                    >
+                      <UserRoundCog className="w-4 h-4" />
+                      Trocar Motorista
+                    </Button>
+
+                    <Button
+                      variant="danger"
+                      size="compact"
+                      className="justify-start"
+                      disabled={isAnyMutationRunning}
+                      onClick={() => {
+                        setCloseRouteNotes('');
+                        setCloseRouteModalOpen(true);
+                      }}
+                    >
+                      <Flag className="w-4 h-4" />
+                      Encerrar Rota
+                    </Button>
+                  </div>
+                </section>
+              )}
 
               {/* Configurações editáveis enquanto DRAFT */}
               {isDraft && (
@@ -931,14 +1155,21 @@ export function RouteBuilderPage() {
         </div>
       )}
 
-      {/* Modal: Adicionar Entrega Disponível em Rascunho */}
+      {/* Modal: Adicionar Entrega Disponível (Rascunho ou Rota Ativa — RF-008 / RF-011) */}
       <Modal
         open={addStopModalOpen}
         onClose={() => setAddStopModalOpen(false)}
-        title="Adicionar Entrega à Rota"
-        tag="ENTREGAS LIVRES"
+        title={isActiveRoute ? 'Incluir Entrega na Rota Ativa' : 'Adicionar Entrega à Rota'}
+        tag={isActiveRoute ? 'IMPREVISTO • ENTREGA URGENTE' : 'ENTREGAS LIVRES'}
       >
         <div className="space-y-4">
+          {isActiveRoute && (
+            <p className="text-xs text-[var(--fg-muted)]">
+              A entrega selecionada entrará no final da sequência como <strong>Em Rota</strong> e
+              ficará imediatamente visível para <strong>{route?.driver.name}</strong>. Você pode
+              reordená-la em seguida.
+            </p>
+          )}
           <input
             type="text"
             value={modalDeliverySearch}
@@ -1010,6 +1241,206 @@ export function RouteBuilderPage() {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Modal: Remover Parada de Rota Ativa (RF-011 / RN-011) */}
+      <Modal
+        open={Boolean(removeStopTarget)}
+        onClose={() => setRemoveStopTarget(null)}
+        title="Remover Parada da Rota Ativa?"
+        tag="GESTÃO DE IMPREVISTOS"
+      >
+        {removeStopTarget && (
+          <div className="space-y-5">
+            <p className="text-sm text-[var(--fg-muted)]">
+              A parada{' '}
+              <strong className="text-[var(--fg-primary)]">
+                #{String(removeStopTarget.sequenceOrder).padStart(2, '0')} —{' '}
+                {removeStopTarget.delivery.recipientName}
+              </strong>{' '}
+              será removida da rota e a entrega voltará imediatamente para a carteira como{' '}
+              <strong className="text-[var(--fg-primary)]">Pendente</strong> para reagendamento.
+            </p>
+            <p className="text-xs text-[var(--fg-muted)]">
+              Endereço: {removeStopTarget.delivery.addressText}
+            </p>
+            <div className="flex justify-end gap-3">
+              <Button
+                variant="outline"
+                size="compact"
+                onClick={() => setRemoveStopTarget(null)}
+              >
+                Voltar
+              </Button>
+              <Button
+                variant="danger"
+                size="compact"
+                disabled={removeStopMutation.isPending}
+                onClick={() => removeStopMutation.mutate(removeStopTarget.id)}
+              >
+                {removeStopMutation.isPending ? 'Removendo...' : 'Confirmar Remoção'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal: Trocar Motorista da Rota (RF-011 / RN-011) */}
+      <Modal
+        open={changeDriverModalOpen}
+        onClose={() => setChangeDriverModalOpen(false)}
+        title="Trocar Motorista da Rota"
+        tag="GESTÃO DE IMPREVISTOS"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newDriverId) return;
+            setFeedback(null);
+            changeDriverMutation.mutate(newDriverId);
+          }}
+          className="space-y-5"
+        >
+          <div className="ruled-box p-3.5 bg-[var(--bg-surface)] text-xs space-y-1">
+            <p className="font-mono-tech text-[10px] text-[var(--fg-muted)]">MOTORISTA ATUAL</p>
+            <p className="text-sm font-semibold text-[var(--fg-primary)]">
+              {route?.driver.name}
+              {route?.driver.vehicleInfo ? ` — ${route.driver.vehicleInfo}` : ''}
+              {route && !route.driver.active ? ' (Inativo)' : ''}
+            </p>
+          </div>
+
+          {route && route.counts.completed > 0 && (
+            <div className="ruled-box p-3.5 border-[#2f7d4c]/60 bg-[#2f7d4c]/10 text-xs text-[var(--fg-primary)]">
+              <strong>Proteção de Histórico (RN-011):</strong> As{' '}
+              <strong>{route.counts.completed} entrega(s) já concluída(s)</strong> continuarão
+              travadas e registradas sob a autoria de <strong>{route.driver.name}</strong>. O novo
+              motorista assumirá imediatamente as paradas restantes.
+            </div>
+          )}
+
+          {alternativeActiveDrivers.length === 0 ? (
+            <p className="text-sm text-[#c98a1a]">
+              Não há outro motorista ativo disponível nesta empresa. Cadastre ou reative um
+              motorista em <strong>Motoristas</strong> antes de reatribuir.
+            </p>
+          ) : (
+            <div>
+              <label
+                htmlFor="change-route-driver-select"
+                className="block font-mono-tech text-[11px] text-[var(--fg-muted)] mb-1.5"
+              >
+                NOVO MOTORISTA ATIVO *
+              </label>
+              <select
+                id="change-route-driver-select"
+                value={newDriverId}
+                onChange={(e) => setNewDriverId(e.target.value)}
+                required
+                className="w-full h-[46px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
+              >
+                <option value="">Selecione um motorista...</option>
+                {alternativeActiveDrivers.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                    {d.vehicleInfo ? ` — ${d.vehicleInfo}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              onClick={() => setChangeDriverModalOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              size="compact"
+              disabled={!newDriverId || changeDriverMutation.isPending}
+            >
+              {changeDriverMutation.isPending ? 'Transferindo...' : 'Confirmar Troca'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Encerrar Rota Manualmente (RF-011 / RN-016) */}
+      <Modal
+        open={closeRouteModalOpen}
+        onClose={() => setCloseRouteModalOpen(false)}
+        title="Encerrar Rota Manualmente?"
+        tag="ENCERRAMENTO MANUAL"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setFeedback(null);
+            closeRouteMutation.mutate();
+          }}
+          className="space-y-5"
+        >
+          <p className="text-sm text-[var(--fg-muted)] leading-relaxed">
+            Use esta ação em caso de imprevisto operacional (como quebra de veículo ou fim de
+            expediente). A rota passará imediatamente para <strong>Concluída</strong> e sairá da
+            lista ativa do motorista.
+          </p>
+
+          {route && (
+            <div className="ruled-box divide-y divide-[var(--border-rule)] bg-[var(--bg-surface)] text-xs">
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span className="font-mono-tech text-[11px] text-[#2f7d4c]">
+                  CONCLUÍDAS ({route.counts.completed})
+                </span>
+                <span className="text-[var(--fg-muted)]">Preservadas no histórico original</span>
+              </div>
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span className="font-mono-tech text-[11px] text-[#ff0000]">
+                  COM FALHA ({route.counts.failed})
+                </span>
+                <span className="text-[var(--fg-muted)]">
+                  Mantidas no histórico e livres p/ reagendar
+                </span>
+              </div>
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span className="font-mono-tech text-[11px] text-[#c98a1a]">
+                  PENDENTES ({route.counts.pending})
+                </span>
+                <span className="text-[var(--fg-primary)] font-medium">
+                  Devolvidas à carteira como Pendente
+                </span>
+              </div>
+            </div>
+          )}
+
+          <Field
+            id="close-route-notes"
+            label="MOTIVO / OBSERVAÇÃO (OPCIONAL)"
+            placeholder="Ex.: Quebra de veículo na Av. Paulista"
+            value={closeRouteNotes}
+            onChange={(e) => setCloseRouteNotes(e.target.value)}
+            maxLength={300}
+          />
+
+          <div className="flex justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              onClick={() => setCloseRouteModalOpen(false)}
+            >
+              Voltar
+            </Button>
+            <Button type="submit" variant="danger" size="compact" disabled={closeRouteMutation.isPending}>
+              {closeRouteMutation.isPending ? 'Encerrando...' : 'Confirmar Encerramento'}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </AppShell>
   );
