@@ -1,0 +1,9 @@
+.agents/skills/
+.claude/commands/
+.curso/commands/
+.curso/rules/
+
+docs/
+
+AGENTS.md
+CLAUDE.md

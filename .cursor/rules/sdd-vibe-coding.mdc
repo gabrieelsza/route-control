@@ -1,0 +1,16 @@
+---
+description: Diretrizes globais de Vibe Coding Sensato e Spec Driven Development (SDD) do projeto Controle de Rotas.
+alwaysApply: true
+---
+
+# Ponte de Regras SDD (Cursor)
+
+Este arquivo é um adaptador fino para o **Cursor**.  
+A Fonte Única de Verdade (SSOT) está em `AGENTS.md`.
+
+## Regras Obrigatórias
+- Leia e respeite integralmente `AGENTS.md` antes de qualquer ação.
+- Consulte os documentos de contexto em `/docs/` (`contexto.md`, `plataforma_gestao_rotas.md`, `arquitetura.md`, `brd.md`, `trd.md`, `sessao_agente.md`).
+- **Bloqueio SDD:** Não gere código de aplicação até que `docs/brd.md` (`/passo1`) e `docs/trd.md` (`/passo2`) estejam preenchidos e aprovados pelo usuário.
+- Ao executar `/passo1`, `/passo2` ou `/passo3` (via `.cursor/commands/` ou `.agents/skills/`), siga estritamente o `SKILL.md` correspondente em `.agents/skills/`.
+- Atualize `docs/sessao_agente.md` a cada decisão importante ou mudança de fase.
