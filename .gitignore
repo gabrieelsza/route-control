@@ -1,9 +1,24 @@
+# Dependências e builds
+node_modules/
+dist/
+coverage/
+
+# Configurações locais
+.env
+.env.local
+.env.*.local
+
+# Arquivos e pastas desnecessários
 .agents/skills/
 .claude/commands/
-.curso/commands/
-.curso/rules/
-
+.cursor/
 docs/
 
 AGENTS.md
 CLAUDE.md
+GEMINI.md
+
+# Sistema
+.DS_Store
+Thumbs.db
+*.log
