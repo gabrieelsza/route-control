@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id                   String              @id @default(cuid())
+  name                 String
+  document             String?
+  status               String              @default("ACTIVE") // ACTIVE | SUSPENDED
+  defaultOriginAddress String?
+  defaultOriginLat     Float?
+  defaultOriginLng     Float?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  users                User[]
+  deliveries           Delivery[]
+  routes               Route[]
+  routeStops           RouteStop[]
+  deliveryStatusLogs   DeliveryStatusLog[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String              @id @default(cuid())
+  tenantId     String?
+  name         String
+  email        String              @unique
+  phone        String?
+  passwordHash String
+  role         String              // SUPER_ADMIN | MANAGER | DRIVER
+  active       Boolean             @default(true)
+  vehicleInfo  String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  tenant             Tenant?             @relation(fields: [tenantId], references: [id])
+  assignedRoutes     Route[]             @relation("RouteDriver")
+  completedStops     RouteStop[]         @relation("StopCompletedBy")
+  deliveryStatusLogs DeliveryStatusLog[] @relation("StatusLogActor")
+
+  @@index([tenantId, role, active])
+  @@map("users")
+}
+
+model Delivery {
+  id                String              @id @default(cuid())
+  tenantId          String
+  recipientName     String
+  recipientPhone    String?
+  addressText       String
+  addressNormalized String
+  lat               Float?
+  lng               Float?
+  orderCode         String?
+  notes             String?
+  status            String              @default("PENDING") // PENDING | IN_ROUTE | COMPLETED | FAILED | CANCELLED
+  currentRouteId    String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id])
+  currentRoute Route?              @relation("CurrentRouteDeliveries", fields: [currentRouteId], references: [id])
+  routeStops   RouteStop[]
+  statusLogs   DeliveryStatusLog[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, currentRouteId])
+  @@index([tenantId, createdAt])
+  @@map("deliveries")
+}
+
+model Route {
+  id                       String              @id @default(cuid())
+  tenantId                 String
+  driverId                 String
+  title                    String
+  routeDate                String              // YYYY-MM-DD
+  status                   String              @default("DRAFT") // DRAFT | PUBLISHED | IN_PROGRESS | COMPLETED | CANCELLED
+  originAddress            String
+  originLat                Float?
+  originLng                Float?
+  returnToBase             Boolean             @default(false)
+  estimatedDistanceMeters  Int?
+  estimatedDurationSeconds Int?
+  baselineDistanceMeters   Int?
+  estimatedSavingsMeters   Int?
+  publishedAt              DateTime?
+  startedAt                DateTime?
+  completedAt              DateTime?
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+
+  tenant            Tenant              @relation(fields: [tenantId], references: [id])
+  driver            User                @relation("RouteDriver", fields: [driverId], references: [id])
+  currentDeliveries Delivery[]          @relation("CurrentRouteDeliveries")
+  stops             RouteStop[]
+  statusLogs        DeliveryStatusLog[]
+
+  @@index([tenantId, routeDate, status])
+  @@index([tenantId, driverId, status])
+  @@map("routes")
+}
+
+model RouteStop {
+  id                  String              @id @default(cuid())
+  tenantId            String
+  routeId             String
+  deliveryId          String
+  sequenceOrder       Int
+  status              String              @default("PENDING") // PENDING | COMPLETED | FAILED | REMOVED
+  completedByDriverId String?
+  executedAt          DateTime?
+  receiverName        String?
+  failureReason       String?             // RECIPIENT_ABSENT | ADDRESS_NOT_FOUND | REFUSED | ESTABLISHMENT_CLOSED | OTHER
+  executionNotes      String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  tenant            Tenant              @relation(fields: [tenantId], references: [id])
+  route             Route               @relation(fields: [routeId], references: [id])
+  delivery          Delivery            @relation(fields: [deliveryId], references: [id])
+  completedByDriver User?               @relation("StopCompletedBy", fields: [completedByDriverId], references: [id])
+  statusLogs        DeliveryStatusLog[]
+
+  @@index([tenantId, routeId, sequenceOrder])
+  @@index([tenantId, deliveryId])
+  @@map("route_stops")
+}
+
+model DeliveryStatusLog {
+  id              String     @id @default(cuid())
+  tenantId        String
+  deliveryId      String
+  routeId         String?
+  routeStopId     String?
+  changedByUserId String
+  previousStatus  String
+  newStatus       String
+  reason          String?
+  notes           String?
+  createdAt       DateTime   @default(now())
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  delivery  Delivery   @relation(fields: [deliveryId], references: [id])
+  route     Route?     @relation(fields: [routeId], references: [id])
+  routeStop RouteStop? @relation(fields: [routeStopId], references: [id])
+  changedBy User       @relation("StatusLogActor", fields: [changedByUserId], references: [id])
+
+  @@index([tenantId, deliveryId, createdAt])
+  @@map("delivery_status_logs")
+}
+
+model GeocodeCache {
+  id                String   @id @default(cuid())
+  addressNormalized String   @unique
+  formattedAddress  String
+  lat               Float
+  lng               Float
+  provider          String   // OSM | VIACEP_OSM | GOOGLE
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("geocode_cache")
+}

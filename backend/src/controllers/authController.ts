@@ -1,0 +1,45 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { env } from '../config/env.js';
+import { AUTH_COOKIE_NAME } from '../middlewares/authGuard.js';
+import { loginSchema } from '../schemas/authSchema.js';
+import { authService } from '../services/authService.js';
+
+export const authController = {
+  async login(request: FastifyRequest, reply: FastifyReply) {
+    const parsed = loginSchema.parse(request.body);
+    const result = await authService.login(request.server, parsed);
+
+    reply.setCookie(AUTH_COOKIE_NAME, result.token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 60 * 60 * 12,
+    });
+
+    const wantsBearerToken = request.headers['x-auth-client'] === 'bearer';
+    if (wantsBearerToken) {
+      return reply.status(200).send(result);
+    }
+
+    return reply.status(200).send({
+      user: result.user,
+    });
+  },
+
+  async logout(_request: FastifyRequest, reply: FastifyReply) {
+    reply.clearCookie(AUTH_COOKIE_NAME, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: env.NODE_ENV === 'production',
+      path: '/',
+    });
+
+    return reply.status(204).send();
+  },
+
+  async me(request: FastifyRequest, reply: FastifyReply) {
+    const session = await authService.getCurrentSession(request.auth!.userId);
+    return reply.status(200).send(session);
+  },
+};

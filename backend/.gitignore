@@ -1,0 +1,7 @@
+# Banco SQLite local e arquivos temporários
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-wal
+prisma/*.db-shm
+*.db
+.env

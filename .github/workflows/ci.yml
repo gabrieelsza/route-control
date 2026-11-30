@@ -1,0 +1,89 @@
+name: CI — Controle de Rotas e Entregas
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-ci:
+    name: Backend (Prisma, Typecheck, Testes e Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: file:./ci.db
+      JWT_SECRET: ci-secret-controle-rotas-mvp-32-chars-minimum
+      FRONTEND_URL: http://localhost:5173
+      GEOCODING_PROVIDER: mock
+      ROUTING_PROVIDER: local
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependências do backend
+        run: npm ci
+
+      - name: Gerar Prisma Client e validar migrações
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+
+      - name: Verificação de tipos (TypeScript strict)
+        run: npm run typecheck
+
+      - name: Executar testes automatizados (Vitest + Supertest)
+        run: npm run test
+
+      - name: Build de produção do backend
+        run: npm run build
+
+  frontend-ci:
+    name: Frontend (Typecheck, Testes e Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    env:
+      VITE_API_URL: http://localhost:3333/api
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências do frontend
+        run: npm ci
+
+      - name: Verificação de tipos (TypeScript strict)
+        run: npm run typecheck
+
+      - name: Executar testes automatizados (Vitest + Testing Library)
+        run: npm run test
+
+      - name: Build de produção do frontend (Vite)
+        run: npm run build

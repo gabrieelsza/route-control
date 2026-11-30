@@ -1,0 +1,520 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Plus, Power } from 'lucide-react';
+import { AppShell } from '../../components/layout/AppShell';
+import { Button } from '../../components/ui/Button';
+import { Field } from '../../components/ui/Field';
+import { Modal } from '../../components/ui/Modal';
+import { MonoLabel } from '../../components/ui/MonoLabel';
+import { StatusBadge } from '../../components/ui/StatusBadge';
+import { AUTH_QUERY_KEY, useAuth } from '../../hooks/useAuth';
+import { ApiClientError } from '../../services/apiClient';
+import { companyService } from '../../services/companyService';
+import type { ManagerUser } from '../../types/api';
+import { MANAGER_NAV_ITEMS } from './managerNav';
+
+export function CompanySettingsPage() {
+  const queryClient = useQueryClient();
+  const { user: currentUser } = useAuth();
+
+  // Form da empresa
+  const [companyName, setCompanyName] = useState('');
+  const [companyDoc, setCompanyDoc] = useState('');
+  const [defaultOriginAddress, setDefaultOriginAddress] = useState('');
+  const [companyFeedback, setCompanyFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  // Gestores feedback & modais
+  const [managersFeedback, setManagersFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const [editingManager, setEditingManager] = useState<ManagerUser | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const companyQuery = useQuery({
+    queryKey: ['company', 'summary'],
+    queryFn: () => companyService.getCompanySummary(),
+  });
+
+  const managersQuery = useQuery({
+    queryKey: ['company', 'managers'],
+    queryFn: () => companyService.listManagers(),
+  });
+
+  useEffect(() => {
+    if (companyQuery.data) {
+      setCompanyName(companyQuery.data.name);
+      setCompanyDoc(companyQuery.data.document ?? '');
+      setDefaultOriginAddress(companyQuery.data.defaultOriginAddress ?? '');
+    }
+  }, [companyQuery.data]);
+
+  const updateCompanyMutation = useMutation({
+    mutationFn: () =>
+      companyService.updateCompany({
+        name: companyName,
+        document: companyDoc || null,
+        defaultOriginAddress: defaultOriginAddress || null,
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['company', 'summary'] }),
+        queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY }),
+      ]);
+      setCompanyFeedback({
+        type: 'success',
+        text: 'Dados da empresa e endereço padrão de partida salvos com sucesso.',
+      });
+    },
+    onError: (err) => {
+      setCompanyFeedback({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Não foi possível salvar os dados da empresa.',
+      });
+    },
+  });
+
+  const createManagerMutation = useMutation({
+    mutationFn: () =>
+      companyService.createManager({
+        name: newName,
+        email: newEmail,
+        phone: newPhone || undefined,
+        password: newPassword,
+      }),
+    onSuccess: async (res) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['company', 'managers'] }),
+        queryClient.invalidateQueries({ queryKey: ['company', 'summary'] }),
+      ]);
+      setCreateOpen(false);
+      setNewName('');
+      setNewEmail('');
+      setNewPhone('');
+      setNewPassword('');
+      setCreateError(null);
+      setManagersFeedback({
+        type: 'success',
+        text: `Gestor "${res.manager.name}" cadastrado com sucesso.`,
+      });
+    },
+    onError: (err) => {
+      setCreateError(
+        err instanceof ApiClientError ? err.message : 'Não foi possível cadastrar o gestor.'
+      );
+    },
+  });
+
+  const editManagerMutation = useMutation({
+    mutationFn: (managerId: string) =>
+      companyService.updateManager(managerId, {
+        name: editName,
+        phone: editPhone || null,
+        ...(editPassword.trim() ? { password: editPassword } : {}),
+      }),
+    onSuccess: async (res) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['company', 'managers'] }),
+        queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY }),
+      ]);
+      setEditingManager(null);
+      setManagersFeedback({
+        type: 'success',
+        text: `Dados do gestor "${res.manager.name}" atualizados.`,
+      });
+    },
+    onError: (err) => {
+      setEditError(
+        err instanceof ApiClientError ? err.message : 'Não foi possível atualizar o gestor.'
+      );
+    },
+  });
+
+  const toggleManagerStatusMutation = useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
+      companyService.updateManager(id, { active }),
+    onSuccess: async (res) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['company', 'managers'] }),
+        queryClient.invalidateQueries({ queryKey: ['company', 'summary'] }),
+      ]);
+      setManagersFeedback({
+        type: 'success',
+        text: res.manager.active
+          ? `Gestor "${res.manager.name}" reativado.`
+          : `Gestor "${res.manager.name}" desativado.`,
+      });
+    },
+    onError: (err) => {
+      setManagersFeedback({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Não foi possível alterar o status do gestor.',
+      });
+    },
+  });
+
+  function handleCompanySubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCompanyFeedback(null);
+    updateCompanyMutation.mutate();
+  }
+
+  function openEditManager(manager: ManagerUser) {
+    setEditingManager(manager);
+    setEditName(manager.name);
+    setEditPhone(manager.phone ?? '');
+    setEditPassword('');
+    setEditError(null);
+  }
+
+  const managers = managersQuery.data?.items ?? [];
+  const activeManagersCount = managers.filter((m) => m.active).length;
+
+  return (
+    <AppShell
+      contextLabel={companyQuery.data?.name ?? 'EMPRESA'}
+      sectionTag="CONFIGURAÇÕES OPERACIONAIS"
+      title="EMPRESA E GESTORES"
+      subtitle="Defina o endereço padrão de partida (base/depósito) usado na criação de rotas e gerencie os gestores com acesso à operação."
+      navItems={MANAGER_NAV_ITEMS}
+    >
+      <div className="space-y-10">
+        {/* Seção 1: Dados da Empresa e Endereço Base */}
+        <section className="ruled-box p-6">
+          <div className="pb-4 ruled-bottom">
+            <MonoLabel dotColor="green">BASE OPERACIONAL</MonoLabel>
+            <h2 className="mt-2 text-xl font-bold uppercase">
+              Dados da Empresa e Ponto de Partida
+            </h2>
+          </div>
+
+          {companyQuery.isLoading ? (
+            <p className="py-6 font-mono-tech text-xs text-[var(--fg-muted)]">
+              CARREGANDO DADOS DA EMPRESA...
+            </p>
+          ) : (
+            <form onSubmit={handleCompanySubmit} className="mt-5 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Field
+                  id="company-name"
+                  label="NOME DA EMPRESA *"
+                  required
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                />
+                <Field
+                  id="company-doc"
+                  label="CNPJ / IDENTIFICAÇÃO"
+                  value={companyDoc}
+                  onChange={(e) => setCompanyDoc(e.target.value)}
+                  placeholder="00.000.000/0001-00"
+                />
+              </div>
+
+              <Field
+                id="company-origin"
+                label="ENDEREÇO PADRÃO DE PARTIDA (BASE / DEPÓSITO)"
+                value={defaultOriginAddress}
+                onChange={(e) => setDefaultOriginAddress(e.target.value)}
+                placeholder="Ex.: Rua das Flores, 250 - Centro, São Paulo - SP"
+                hint="Preenchido automaticamente como ponto de saída ao montar novas rotas (pode ser ajustado em cada rota)."
+              />
+
+              {companyFeedback && (
+                <div
+                  role="status"
+                  className={`p-3 rounded-[4px] border text-sm ${
+                    companyFeedback.type === 'success'
+                      ? 'border-[#2f7d4c]/60 bg-[#2f7d4c]/10'
+                      : 'border-[#ff0000]/60 bg-[#ff0000]/10'
+                  }`}
+                >
+                  {companyFeedback.text}
+                </div>
+              )}
+
+              <div className="pt-1 flex justify-end">
+                <Button type="submit" size="compact" disabled={updateCompanyMutation.isPending}>
+                  {updateCompanyMutation.isPending ? 'Salvando...' : 'Salvar Dados da Empresa'}
+                </Button>
+              </div>
+            </form>
+          )}
+        </section>
+
+        {/* Seção 2: Gestores da Empresa */}
+        <section>
+          <div className="pb-4 ruled-bottom flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <MonoLabel>CONTROLE DE ACESSO DA EMPRESA</MonoLabel>
+              <h2 className="mt-2 text-xl font-bold uppercase">
+                Gestores ({activeManagersCount} ativo(s))
+              </h2>
+            </div>
+            <Button
+              size="compact"
+              onClick={() => {
+                setCreateError(null);
+                setCreateOpen(true);
+              }}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Novo Gestor
+            </Button>
+          </div>
+
+          {managersFeedback && (
+            <div
+              role="status"
+              className={`mt-4 p-3.5 rounded-[4px] border text-sm flex items-center justify-between gap-3 ${
+                managersFeedback.type === 'success'
+                  ? 'border-[#2f7d4c]/60 bg-[#2f7d4c]/10'
+                  : 'border-[#ff0000]/60 bg-[#ff0000]/10'
+              }`}
+            >
+              <span>{managersFeedback.text}</span>
+              <button
+                type="button"
+                onClick={() => setManagersFeedback(null)}
+                className="font-mono-tech text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-pointer"
+              >
+                FECHAR
+              </button>
+            </div>
+          )}
+
+          {managersQuery.isLoading && (
+            <p className="py-8 font-mono-tech text-xs text-[var(--fg-muted)]">
+              CARREGANDO GESTORES...
+            </p>
+          )}
+
+          {!managersQuery.isLoading && (
+            <div className="divide-y divide-[var(--border-rule)] ruled-bottom">
+              {managers.map((manager) => {
+                const isLastActive = manager.active && activeManagersCount <= 1;
+                const isCurrentUser = manager.id === currentUser?.id;
+
+                return (
+                  <div
+                    key={manager.id}
+                    className="py-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
+                  >
+                    <div className="md:col-span-5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="font-bold text-base truncate">{manager.name}</p>
+                        {isCurrentUser && (
+                          <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-muted)]">
+                            VOCÊ
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[var(--fg-muted)] mt-0.5 truncate">
+                        {manager.email}
+                      </p>
+                    </div>
+
+                    <div className="md:col-span-3 text-xs text-[var(--fg-muted)]">
+                      {manager.phone ?? 'Sem telefone informado'}
+                    </div>
+
+                    <div className="md:col-span-4 flex flex-wrap items-center md:justify-end gap-2">
+                      <StatusBadge status={manager.active ? 'ACTIVE' : 'INACTIVE'} />
+                      <Button
+                        variant="outline"
+                        size="compact"
+                        onClick={() => openEditManager(manager)}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Editar
+                      </Button>
+                      <Button
+                        variant={manager.active ? 'danger' : 'outline'}
+                        size="compact"
+                        disabled={isLastActive || toggleManagerStatusMutation.isPending}
+                        title={
+                          isLastActive
+                            ? 'A empresa precisa manter ao menos um gestor ativo'
+                            : undefined
+                        }
+                        onClick={() => {
+                          setManagersFeedback(null);
+                          toggleManagerStatusMutation.mutate({
+                            id: manager.id,
+                            active: !manager.active,
+                          });
+                        }}
+                      >
+                        <Power className="w-3.5 h-3.5" />
+                        {manager.active ? 'Desativar' : 'Reativar'}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Modal Novo Gestor */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        tag="EQUIPE DE GESTÃO"
+        title="NOVO GESTOR AUXILIAR"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setCreateError(null);
+            createManagerMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <Field
+            id="new-manager-name"
+            label="NOME COMPLETO *"
+            required
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Ex.: Mariana Souza"
+          />
+          <Field
+            id="new-manager-email"
+            label="E-MAIL DE ACESSO *"
+            type="email"
+            required
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder="gestor@empresa.com"
+          />
+          <Field
+            id="new-manager-phone"
+            label="TELEFONE (OPCIONAL)"
+            value={newPhone}
+            onChange={(e) => setNewPhone(e.target.value)}
+            placeholder="(11) 99999-0000"
+          />
+          <Field
+            id="new-manager-password"
+            label="SENHA DE ACESSO *"
+            type="password"
+            required
+            minLength={6}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Mínimo 6 caracteres"
+          />
+
+          {createError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+            >
+              {createError}
+            </div>
+          )}
+
+          <div className="pt-2 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              onClick={() => setCreateOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" size="compact" disabled={createManagerMutation.isPending}>
+              {createManagerMutation.isPending ? 'Salvando...' : 'Cadastrar Gestor'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Editar Gestor */}
+      <Modal
+        open={Boolean(editingManager)}
+        onClose={() => setEditingManager(null)}
+        tag="EQUIPE DE GESTÃO"
+        title="EDITAR GESTOR"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!editingManager) return;
+            setEditError(null);
+            editManagerMutation.mutate(editingManager.id);
+          }}
+          className="space-y-4"
+        >
+          <Field
+            id="edit-manager-name"
+            label="NOME COMPLETO *"
+            required
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+          />
+          <Field
+            id="edit-manager-phone"
+            label="TELEFONE"
+            value={editPhone}
+            onChange={(e) => setEditPhone(e.target.value)}
+          />
+          <Field
+            id="edit-manager-password"
+            label="REDEFINIR SENHA (OPCIONAL)"
+            type="password"
+            minLength={6}
+            value={editPassword}
+            onChange={(e) => setEditPassword(e.target.value)}
+            placeholder="Deixe em branco para manter a senha atual"
+          />
+
+          {editError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+            >
+              {editError}
+            </div>
+          )}
+
+          <div className="pt-2 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              onClick={() => setEditingManager(null)}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" size="compact" disabled={editManagerMutation.isPending}>
+              {editManagerMutation.isPending ? 'Salvando...' : 'Salvar Alterações'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </AppShell>
+  );
+}

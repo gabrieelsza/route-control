@@ -1,0 +1,57 @@
+:root {
+  /* Tema Dark (Padrão: Login, Admin Geral, Painel Gestor) */
+  --color-canvas: #1a1c1c;
+  --color-text: #f9f4eb;
+  --color-text-muted: rgba(249, 244, 235, 0.68);
+  --color-black: #000000;
+  --color-nav-glass: rgba(0, 0, 0, 0.6);
+  --color-dark-rule: rgba(249, 244, 235, 0.2);
+  --color-dark-faint: rgba(249, 244, 235, 0.08);
+  --color-dark-surface: #131515;
+
+  /* Tema Cream (Padrão: Interface Mobile Motorista — alto contraste sob sol) */
+  --color-cream-canvas: #f9f4eb;
+  --color-ink: #010101;
+  --color-ink-muted: rgba(1, 1, 1, 0.68);
+  --color-light-rule: rgba(1, 1, 1, 0.2);
+  --color-light-faint: rgba(1, 1, 1, 0.1);
+  --color-white: #ffffff;
+
+  /* Acentos Semânticos Contidos ("color stays bounded") */
+  --color-status: #ff0000;
+  --color-success: #2f7d4c;
+  --color-warning: #c98a1a;
+
+  /* Tipografia */
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Sometype Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Geometria rígida */
+  --radius-sm: 4px;
+  --action-height: 50px;
+  --action-height-compact: 38px;
+}
+
+[data-theme='dark'] {
+  --bg-canvas: var(--color-canvas);
+  --bg-surface: var(--color-dark-surface);
+  --fg-primary: var(--color-text);
+  --fg-muted: var(--color-text-muted);
+  --border-rule: var(--color-dark-rule);
+  --border-faint: var(--color-dark-faint);
+  --btn-primary-bg: var(--color-text);
+  --btn-primary-fg: var(--color-ink);
+  --input-bg: #111313;
+}
+
+[data-theme='cream'] {
+  --bg-canvas: var(--color-cream-canvas);
+  --bg-surface: var(--color-white);
+  --fg-primary: var(--color-ink);
+  --fg-muted: var(--color-ink-muted);
+  --border-rule: var(--color-light-rule);
+  --border-faint: var(--color-light-faint);
+  --btn-primary-bg: var(--color-ink);
+  --btn-primary-fg: var(--color-cream-canvas);
+  --input-bg: var(--color-white);
+}
