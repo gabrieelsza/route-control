@@ -131,6 +131,43 @@ export const routeRepository = {
           orderBy: { sequenceOrder: 'asc' },
           include: {
             delivery: true,
+            completedByDriver: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  },
+
+  /**
+   * Busca rota atribuída ao motorista dentro do tenant excluindo apenas DRAFT (RN-009),
+   * permitindo distinguir corretamente 404 (não existe / outro motorista / rascunho)
+   * de 409 (rota já encerrada/cancelada conforme RN-015).
+   */
+  async findOwnedByDriver(tenantId: string, driverId: string, routeId: string) {
+    return prisma.route.findFirst({
+      where: {
+        id: routeId,
+        tenantId,
+        driverId,
+        status: { not: 'DRAFT' },
+      },
+      include: {
+        stops: {
+          where: { status: { not: 'REMOVED' } },
+          orderBy: { sequenceOrder: 'asc' },
+          include: {
+            delivery: true,
+            completedByDriver: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
           },
         },
       },

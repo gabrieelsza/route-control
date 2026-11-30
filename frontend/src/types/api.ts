@@ -157,23 +157,91 @@ export interface UpdateDriverStatusResponse {
   activeRoutesWarning: ActiveRouteWarning[];
 }
 
+export type FailureReasonCode =
+  | 'RECIPIENT_ABSENT'
+  | 'ADDRESS_NOT_FOUND'
+  | 'REFUSED'
+  | 'ESTABLISHMENT_CLOSED'
+  | 'OTHER';
+
 export interface DriverRouteSummary {
   id: string;
   title: string;
   routeDate: string;
   status: string;
   originAddress: string;
+  originLat?: number | null;
+  originLng?: number | null;
   returnToBase: boolean;
   estimatedDistanceMeters: number | null;
   estimatedDurationSeconds: number | null;
   publishedAt: string | null;
   startedAt: string | null;
+  completedAt?: string | null;
   counts: {
     total: number;
     completed: number;
     failed: number;
     pending: number;
   };
+}
+
+export interface DriverStopDelivery {
+  id: string;
+  recipientName: string;
+  recipientPhone: string | null;
+  addressText: string;
+  lat: number | null;
+  lng: number | null;
+  orderCode: string | null;
+  notes: string | null;
+  status: DeliveryStatus;
+}
+
+export interface DriverRouteStop {
+  id: string;
+  routeId: string;
+  deliveryId: string;
+  sequenceOrder: number;
+  status: RouteStopStatus;
+  completedByDriverId: string | null;
+  completedByDriverName: string | null;
+  executedAt: string | null;
+  receiverName: string | null;
+  failureReason: FailureReasonCode | string | null;
+  executionNotes: string | null;
+  delivery: DriverStopDelivery;
+}
+
+export interface DriverRouteDetailResponse {
+  route: DriverRouteSummary;
+  stops: DriverRouteStop[];
+  allStopsResolved: boolean;
+}
+
+export interface FinishDriverRouteResponse extends DriverRouteDetailResponse {
+  summary: {
+    total: number;
+    completed: number;
+    failed: number;
+  };
+}
+
+export interface CompleteStopPayload {
+  receiverName?: string | null;
+  executionNotes?: string | null;
+}
+
+export interface FailStopPayload {
+  failureReason: FailureReasonCode;
+  executionNotes?: string | null;
+}
+
+export interface RevertStopPayload {
+  targetStatus: 'PENDING' | 'COMPLETED' | 'FAILED';
+  failureReason?: FailureReasonCode | null;
+  receiverName?: string | null;
+  executionNotes?: string | null;
 }
 
 export type DeliveryStatus = 'PENDING' | 'IN_ROUTE' | 'COMPLETED' | 'FAILED' | 'CANCELLED';

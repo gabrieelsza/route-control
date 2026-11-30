@@ -15,8 +15,8 @@ const OperationsWorkspace = lazy(() =>
 );
 
 const FieldWorkspace = lazy(() =>
-  import('./pages/driver/DriverHomePage').then((mod) => ({
-    default: mod.DriverHomePage,
+  import('./pages/driver/DriverWorkspace').then((mod) => ({
+    default: mod.DriverWorkspace,
   }))
 );
 
@@ -60,12 +60,7 @@ function WorkspaceRouter() {
         </Routes>
       )}
       {user.role === 'MANAGER' && <OperationsWorkspace />}
-      {user.role === 'DRIVER' && (
-        <Routes>
-          <Route index element={<FieldWorkspace />} />
-          <Route path="*" element={<Navigate to="/app" replace />} />
-        </Routes>
-      )}
+      {user.role === 'DRIVER' && <FieldWorkspace />}
     </Suspense>
   );
 }
