@@ -7,13 +7,24 @@ const API_BASE_URL =
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
+  public readonly details?: ApiErrorPayload['error']['details'];
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: ApiErrorPayload['error']['details']
+  ) {
     super(message);
     this.name = 'ApiClientError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
+}
+
+export function getApiBaseUrl(): string {
+  return API_BASE_URL;
 }
 
 export async function apiRequest<T>(
@@ -43,7 +54,8 @@ export async function apiRequest<T>(
     throw new ApiClientError(
       response.status,
       errPayload?.error?.code ?? 'HTTP_ERROR',
-      errPayload?.error?.message ?? 'Não foi possível concluir a solicitação.'
+      errPayload?.error?.message ?? 'Não foi possível concluir a solicitação.',
+      errPayload?.error?.details
     );
   }
 

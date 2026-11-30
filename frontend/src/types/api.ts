@@ -176,10 +176,147 @@ export interface DriverRouteSummary {
   };
 }
 
+export type DeliveryStatus = 'PENDING' | 'IN_ROUTE' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+
+export interface DeliveryRouteRef {
+  id: string;
+  title: string;
+  routeDate: string;
+  status: string;
+  driverName: string;
+}
+
+export interface DeliveryLastAttempt {
+  stopId: string;
+  status: string;
+  failureReason: string | null;
+  executionNotes: string | null;
+  receiverName: string | null;
+  executedAt: string | null;
+  routeId: string;
+  routeTitle: string;
+  routeDate: string;
+  driverName: string | null;
+}
+
+export interface DeliveryItem {
+  id: string;
+  tenantId: string;
+  recipientName: string;
+  recipientPhone: string | null;
+  addressText: string;
+  lat: number | null;
+  lng: number | null;
+  geocoded: boolean;
+  orderCode: string | null;
+  notes: string | null;
+  status: DeliveryStatus;
+  currentRouteId: string | null;
+  currentRoute: DeliveryRouteRef | null;
+  attemptsCount: number;
+  lastAttempt: DeliveryLastAttempt | null;
+  canBeScheduled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeliveriesCounts {
+  all: number;
+  PENDING: number;
+  IN_ROUTE: number;
+  COMPLETED: number;
+  FAILED: number;
+  CANCELLED: number;
+}
+
+export interface DeliveriesListResponse {
+  items: DeliveryItem[];
+  total: number;
+  counts: DeliveriesCounts;
+}
+
+export interface CreateDeliveryPayload {
+  recipientName: string;
+  addressText: string;
+  recipientPhone?: string;
+  orderCode?: string;
+  notes?: string;
+}
+
+export interface UpdateDeliveryPayload {
+  recipientName?: string;
+  addressText?: string;
+  recipientPhone?: string | null;
+  orderCode?: string | null;
+  notes?: string | null;
+}
+
+export interface GeocodeFeedback {
+  resolved: boolean;
+  provider: string | null;
+  fromCache: boolean;
+  warning: string | null;
+}
+
+export interface DeliveryMutationResponse {
+  delivery: DeliveryItem;
+  geocode?: GeocodeFeedback;
+}
+
+export interface DeleteDeliveryResponse {
+  action: 'DELETED' | 'CANCELLED';
+  id?: string;
+  delivery?: DeliveryItem;
+}
+
+export interface ValidatedImportRow {
+  rowNumber: number;
+  valid: boolean;
+  errors: string[];
+  data: {
+    recipientName: string;
+    addressText: string;
+    recipientPhone: string | null;
+    orderCode: string | null;
+    notes: string | null;
+  };
+  geocode: {
+    formattedAddress: string;
+    lat: number;
+    lng: number;
+    provider: string;
+    fromCache: boolean;
+  } | null;
+}
+
+export interface ImportValidateResponse {
+  fileName: string;
+  summary: {
+    total: number;
+    valid: number;
+    invalid: number;
+  };
+  rows: ValidatedImportRow[];
+}
+
+export interface ImportConfirmRowPayload {
+  rowNumber?: number;
+  recipientName: string;
+  addressText: string;
+  recipientPhone?: string | null;
+  orderCode?: string | null;
+  notes?: string | null;
+}
+
+export interface ImportConfirmResponse {
+  createdCount: number;
+  items: DeliveryItem[];
+}
+
 export interface ApiErrorPayload {
   error: {
     code: string;
     message: string;
-    details?: Array<{ field: string; message: string }>;
+    details?: Array<{ field?: string; message?: string; rowNumber?: number; errors?: string[] }>;
   };
 }

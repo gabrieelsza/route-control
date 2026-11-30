@@ -10,7 +10,10 @@ const STATUS_CONFIG: Record<string, { label: string; dot: string }> = {
   DRAFT: { label: 'RASCUNHO', dot: 'bg-[var(--fg-muted)]' },
   PUBLISHED: { label: 'LIBERADA', dot: 'bg-[#c98a1a]' },
   IN_PROGRESS: { label: 'EM ANDAMENTO', dot: 'bg-[#ff0000]' },
+  PENDING: { label: 'PENDENTE', dot: 'bg-[#c98a1a]' },
+  IN_ROUTE: { label: 'EM ROTA', dot: 'bg-[#c98a1a]' },
   COMPLETED: { label: 'CONCLUÍDA', dot: 'bg-[#2f7d4c]' },
+  FAILED: { label: 'NÃO REALIZADA', dot: 'bg-[#ff0000]' },
   CANCELLED: { label: 'CANCELADA', dot: 'bg-[var(--fg-muted)]' },
 };
 

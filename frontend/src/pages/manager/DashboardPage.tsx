@@ -78,7 +78,21 @@ export function DashboardPage() {
             </div>
           </section>
 
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Link
+              to="/app/entregas"
+              className="ruled-box p-5 hover:bg-[var(--border-faint)] transition-colors flex items-center justify-between gap-4"
+            >
+              <div>
+                <MonoLabel dotColor="amber">CARTEIRA DO DIA</MonoLabel>
+                <p className="mt-2 font-bold text-lg uppercase">Gerenciar Entregas</p>
+                <p className="mt-1 text-sm text-[var(--fg-muted)]">
+                  Cadastrar manualmente, importar planilhas com pré-validação e filtrar pendências.
+                </p>
+              </div>
+              <ArrowRight className="w-5 h-5 shrink-0 text-[var(--fg-muted)]" />
+            </Link>
+
             <Link
               to="/app/motoristas"
               className="ruled-box p-5 hover:bg-[var(--border-faint)] transition-colors flex items-center justify-between gap-4"

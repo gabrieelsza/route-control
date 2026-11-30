@@ -1,3 +1,4 @@
+import { geocodingService } from '../providers/geocoding/geocodingService.js';
 import { tenantRepository } from '../repositories/tenantRepository.js';
 import { userRepository } from '../repositories/userRepository.js';
 import type {
@@ -61,22 +62,28 @@ export const companyService = {
       input.defaultOriginAddress !== undefined &&
       input.defaultOriginAddress !== existing.defaultOriginAddress;
 
+    let resolvedLat: number | null | undefined = input.defaultOriginLat;
+    let resolvedLng: number | null | undefined = input.defaultOriginLng;
+
+    if (addressChanged && resolvedLat === undefined && resolvedLng === undefined) {
+      if (input.defaultOriginAddress && input.defaultOriginAddress.trim().length >= 5) {
+        const geocoded = await geocodingService.geocode(input.defaultOriginAddress);
+        resolvedLat = geocoded ? geocoded.lat : null;
+        resolvedLng = geocoded ? geocoded.lng : null;
+      } else {
+        resolvedLat = null;
+        resolvedLng = null;
+      }
+    }
+
     const updated = await tenantRepository.update(tenantId, {
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.document !== undefined ? { document: input.document } : {}),
       ...(input.defaultOriginAddress !== undefined
         ? { defaultOriginAddress: input.defaultOriginAddress }
         : {}),
-      ...(input.defaultOriginLat !== undefined
-        ? { defaultOriginLat: input.defaultOriginLat }
-        : addressChanged
-          ? { defaultOriginLat: null }
-          : {}),
-      ...(input.defaultOriginLng !== undefined
-        ? { defaultOriginLng: input.defaultOriginLng }
-        : addressChanged
-          ? { defaultOriginLng: null }
-          : {}),
+      ...(resolvedLat !== undefined ? { defaultOriginLat: resolvedLat } : {}),
+      ...(resolvedLng !== undefined ? { defaultOriginLng: resolvedLng } : {}),
     });
 
     return {

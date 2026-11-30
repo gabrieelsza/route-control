@@ -237,8 +237,17 @@ export function CompanySettingsPage() {
                 value={defaultOriginAddress}
                 onChange={(e) => setDefaultOriginAddress(e.target.value)}
                 placeholder="Ex.: Rua das Flores, 250 - Centro, São Paulo - SP"
-                hint="Preenchido automaticamente como ponto de saída ao montar novas rotas (pode ser ajustado em cada rota)."
+                hint="Preenchido automaticamente como ponto de saída ao montar novas rotas e geocodificado ao salvar."
               />
+
+              {companyQuery.data?.defaultOriginAddress && (
+                <p className="font-mono-tech text-[11px] text-[var(--fg-muted)]">
+                  {companyQuery.data.defaultOriginLat !== null &&
+                  companyQuery.data.defaultOriginLng !== null
+                    ? `GEOCODIFICAÇÃO DA BASE: OK (${companyQuery.data.defaultOriginLat.toFixed(4)}, ${companyQuery.data.defaultOriginLng.toFixed(4)})`
+                    : 'GEOCODIFICAÇÃO DA BASE: PENDENTE — REVISE O ENDEREÇO PARA OTIMIZAÇÃO AUTOMÁTICA'}
+                </p>
+              )}
 
               {companyFeedback && (
                 <div
