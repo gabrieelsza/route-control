@@ -1,6 +1,93 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
+import type { ListRoutesQuery } from '../schemas/routeSchema.js';
+
+const routeDetailInclude = {
+  driver: {
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      vehicleInfo: true,
+      active: true,
+    },
+  },
+  stops: {
+    where: { status: { not: 'REMOVED' } },
+    orderBy: { sequenceOrder: 'asc' as const },
+    include: {
+      delivery: true,
+      completedByDriver: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
+  },
+} satisfies Prisma.RouteInclude;
+
+export type RouteDetailRecord = Prisma.RouteGetPayload<{
+  include: typeof routeDetailInclude;
+}>;
 
 export const routeRepository = {
+  /**
+   * RF-008 / RN-001 / RN-010:
+   * Lista rotas da empresa com filtros opcionais por data, status e motorista.
+   */
+  async listByTenant(tenantId: string, query: ListRoutesQuery) {
+    const where: Prisma.RouteWhereInput = {
+      tenantId,
+      ...(query.date ? { routeDate: query.date } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.driverId ? { driverId: query.driverId } : {}),
+    };
+
+    const items = await prisma.route.findMany({
+      where,
+      orderBy: [{ routeDate: 'desc' }, { createdAt: 'desc' }],
+      include: {
+        driver: {
+          select: {
+            id: true,
+            name: true,
+            vehicleInfo: true,
+            active: true,
+          },
+        },
+        stops: {
+          where: { status: { not: 'REMOVED' } },
+          select: { status: true },
+        },
+      },
+    });
+
+    if (!query.search) {
+      return items;
+    }
+
+    const term = query.search
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+    return items.filter((route) => {
+      const hay = `${route.title} ${route.driver.name} ${route.originAddress}`
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      return hay.includes(term);
+    });
+  },
+
+  async findDetailById(tenantId: string, routeId: string): Promise<RouteDetailRecord | null> {
+    return prisma.route.findFirst({
+      where: { id: routeId, tenantId },
+      include: routeDetailInclude,
+    });
+  },
+
   /**
    * RF-012 / RN-001 / RN-009 / RN-010:
    * Lista exclusivamente rotas PUBLISHED ou IN_PROGRESS do motorista dentro do seu tenant.

@@ -13,6 +13,7 @@ import { deliveryRoutes } from './routes/deliveryRoutes.js';
 import { driverRoutes } from './routes/driverRoutes.js';
 import { driversRoutes } from './routes/driversRoutes.js';
 import { healthRoutes } from './routes/healthRoutes.js';
+import { routeRoutes } from './routes/routeRoutes.js';
 
 export function buildApp(): FastifyInstance {
   const app = Fastify({
@@ -56,6 +57,7 @@ export function buildApp(): FastifyInstance {
   app.register(companyRoutes);
   app.register(driversRoutes);
   app.register(deliveryRoutes);
+  app.register(routeRoutes);
   app.register(driverRoutes);
 
   return app;

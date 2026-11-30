@@ -69,3 +69,53 @@ body {
     transition: none !important;
   }
 }
+
+/* Ajustes do Leaflet ao Design System Dark (sem sombras, raio 4px, hairlines) */
+.leaflet-container {
+  background-color: var(--color-dark-surface) !important;
+  font-family: var(--font-display) !important;
+  z-index: 1;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background-color: var(--color-canvas) !important;
+  color: var(--color-text) !important;
+  border: 1px solid var(--color-dark-rule) !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+}
+
+.leaflet-popup-close-button {
+  color: var(--color-text-muted) !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: var(--color-canvas) !important;
+  color: var(--color-text) !important;
+  border-color: var(--color-dark-rule) !important;
+  border-radius: 0 !important;
+}
+
+.leaflet-control-zoom {
+  border: 1px solid var(--color-dark-rule) !important;
+  border-radius: 4px !important;
+  overflow: hidden;
+  box-shadow: none !important;
+}
+
+.leaflet-control-attribution {
+  background-color: rgba(26, 28, 28, 0.85) !important;
+  color: var(--color-text-muted) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: var(--color-text) !important;
+}
+
+.route-pin-icon {
+  background: transparent;
+  border: none;
+}

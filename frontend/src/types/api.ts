@@ -313,6 +313,119 @@ export interface ImportConfirmResponse {
   items: DeliveryItem[];
 }
 
+export type RouteStatus = 'DRAFT' | 'PUBLISHED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+export type RouteStopStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'REMOVED';
+
+export interface RouteDriverInfo {
+  id: string;
+  name: string;
+  phone?: string | null;
+  vehicleInfo: string | null;
+  active: boolean;
+}
+
+export interface RouteStopCounts {
+  total: number;
+  completed: number;
+  failed: number;
+  pending: number;
+}
+
+export interface RouteSummaryItem {
+  id: string;
+  tenantId: string;
+  driverId: string;
+  driver: RouteDriverInfo;
+  title: string;
+  routeDate: string;
+  status: RouteStatus;
+  originAddress: string;
+  originLat: number | null;
+  originLng: number | null;
+  returnToBase: boolean;
+  estimatedDistanceMeters: number | null;
+  estimatedDurationSeconds: number | null;
+  baselineDistanceMeters: number | null;
+  estimatedSavingsMeters: number | null;
+  savingsPercent: number;
+  publishedAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  counts: RouteStopCounts;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RouteStopDeliveryInfo {
+  id: string;
+  recipientName: string;
+  recipientPhone: string | null;
+  addressText: string;
+  lat: number | null;
+  lng: number | null;
+  geocoded: boolean;
+  orderCode: string | null;
+  notes: string | null;
+  status: DeliveryStatus;
+}
+
+export interface RouteStopDetail {
+  id: string;
+  routeId: string;
+  deliveryId: string;
+  sequenceOrder: number;
+  status: RouteStopStatus;
+  completedByDriverId: string | null;
+  completedByDriverName: string | null;
+  executedAt: string | null;
+  receiverName: string | null;
+  failureReason: string | null;
+  executionNotes: string | null;
+  delivery: RouteStopDeliveryInfo;
+}
+
+export interface RouteDetailResponse {
+  route: RouteSummaryItem;
+  stops: RouteStopDetail[];
+}
+
+export interface OptimizationMeta {
+  provider: 'OSRM' | 'ORS' | 'GOOGLE' | 'LOCAL_2OPT';
+  fallbackUsed: boolean;
+  baselineDistanceMeters: number;
+  estimatedDistanceMeters: number;
+  estimatedSavingsMeters: number;
+  savingsPercent: number;
+  estimatedDurationSeconds: number;
+  ungeocodedCount: number;
+  warning: string | null;
+}
+
+export interface OptimizeRouteResponse extends RouteDetailResponse {
+  optimizationMeta: OptimizationMeta;
+}
+
+export interface RoutesListResponse {
+  items: RouteSummaryItem[];
+}
+
+export interface CreateRoutePayload {
+  title: string;
+  routeDate: string;
+  driverId: string;
+  deliveryIds: string[];
+  originAddress?: string;
+  returnToBase?: boolean;
+}
+
+export interface UpdateRoutePayload {
+  title?: string;
+  routeDate?: string;
+  driverId?: string;
+  originAddress?: string;
+  returnToBase?: boolean;
+}
+
 export interface ApiErrorPayload {
   error: {
     code: string;

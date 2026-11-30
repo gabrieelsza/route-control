@@ -1,0 +1,241 @@
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRight, Calendar, Plus, Route as RouteIcon, Search, Sparkles, User } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AppShell } from '../../components/layout/AppShell';
+import { Button } from '../../components/ui/Button';
+import { MonoLabel } from '../../components/ui/MonoLabel';
+import { StatusBadge } from '../../components/ui/StatusBadge';
+import { driverManagementService } from '../../services/driverManagementService';
+import { routeService } from '../../services/routeService';
+import type { RouteStatus } from '../../types/api';
+import { formatDateBR, formatDistance, formatDuration } from '../../utils/formatters';
+import { MANAGER_NAV_ITEMS } from './managerNav';
+
+const STATUS_TABS: Array<{ value: '' | RouteStatus; label: string }> = [
+  { value: '', label: 'TODAS' },
+  { value: 'DRAFT', label: 'RASCUNHO' },
+  { value: 'PUBLISHED', label: 'LIBERADAS' },
+  { value: 'IN_PROGRESS', label: 'EM ANDAMENTO' },
+  { value: 'COMPLETED', label: 'CONCLUÍDAS' },
+  { value: 'CANCELLED', label: 'CANCELADAS' },
+];
+
+export function RoutesPage() {
+  const navigate = useNavigate();
+  const [statusFilter, setStatusFilter] = useState<'' | RouteStatus>('');
+  const [driverFilter, setDriverFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
+  const [search, setSearch] = useState('');
+
+  const { data: driversData } = useQuery({
+    queryKey: ['drivers', 'all'],
+    queryFn: () => driverManagementService.listDrivers(),
+  });
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['routes', { statusFilter, driverFilter, dateFilter, search }],
+    queryFn: () =>
+      routeService.listRoutes({
+        status: statusFilter || undefined,
+        driverId: driverFilter || undefined,
+        date: dateFilter || undefined,
+        search: search.trim() || undefined,
+      }),
+  });
+
+  const routes = data?.items ?? [];
+  const drivers = driversData?.items ?? [];
+
+  return (
+    <AppShell
+      contextLabel="PLANEJAMENTO"
+      sectionTag="ROTAS E OTIMIZAÇÃO"
+      title="ROTAS DE ENTREGA"
+      subtitle="Monte rotas em rascunho, otimize a sequência de paradas, ajuste a ordem manualmente e libere para os motoristas."
+      navItems={MANAGER_NAV_ITEMS}
+      actions={
+        <Button size="compact" onClick={() => navigate('/app/rotas/nova')}>
+          <Plus className="w-4 h-4" />
+          Nova Rota
+        </Button>
+      }
+    >
+      <div className="space-y-6">
+        {/* Filtros de status */}
+        <div className="flex flex-wrap gap-2">
+          {STATUS_TABS.map((tab) => {
+            const active = statusFilter === tab.value;
+            return (
+              <button
+                key={tab.value || 'ALL'}
+                type="button"
+                onClick={() => setStatusFilter(tab.value)}
+                className={`font-mono-tech h-[36px] px-3.5 rounded-[4px] border text-[11px] transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border-transparent'
+                    : 'border-[var(--border-rule)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--border-faint)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Barra de busca + data + motorista */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div className="md:col-span-5 relative">
+            <Search className="w-4 h-4 text-[var(--fg-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por título, motorista ou ponto de saída..."
+              aria-label="Buscar rotas"
+              className="w-full h-[42px] pl-10 pr-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
+            />
+          </div>
+
+          <div className="md:col-span-4">
+            <select
+              value={driverFilter}
+              onChange={(e) => setDriverFilter(e.target.value)}
+              aria-label="Filtrar por motorista"
+              className="w-full h-[42px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
+            >
+              <option value="">Todos os motoristas</option>
+              {drivers.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                  {!d.active ? ' (Inativo)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-3 flex gap-2">
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              aria-label="Filtrar por data da rota"
+              className="w-full h-[42px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
+            />
+            {(statusFilter || driverFilter || dateFilter || search) && (
+              <Button
+                variant="outline"
+                size="compact"
+                className="h-[42px] px-3 shrink-0"
+                onClick={() => {
+                  setStatusFilter('');
+                  setDriverFilter('');
+                  setDateFilter('');
+                  setSearch('');
+                }}
+              >
+                Limpar
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Lista em Ruled Rows */}
+        {isLoading && (
+          <p className="py-10 font-mono-tech text-xs text-[var(--fg-muted)]">
+            CARREGANDO ROTAS...
+          </p>
+        )}
+
+        {isError && (
+          <p className="py-10 text-sm text-[#ff0000]">
+            Não foi possível carregar as rotas da empresa.
+          </p>
+        )}
+
+        {!isLoading && !isError && routes.length === 0 && (
+          <div className="ruled-box p-10 text-center">
+            <MonoLabel>NENHUMA ROTA ENCONTRADA</MonoLabel>
+            <p className="mt-2 text-sm text-[var(--fg-muted)]">
+              Crie uma nova rota em rascunho selecionando entregas disponíveis para otimizar e
+              liberar ao motorista.
+            </p>
+            <div className="mt-5">
+              <Button size="compact" onClick={() => navigate('/app/rotas/nova')}>
+                <Plus className="w-4 h-4" />
+                Criar Primeira Rota
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {!isLoading && !isError && routes.length > 0 && (
+          <div className="divide-y divide-[var(--border-rule)] ruled-top ruled-bottom">
+            {routes.map((route) => (
+              <div
+                key={route.id}
+                className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[var(--border-faint)] px-2 transition-colors"
+              >
+                <div className="space-y-1.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Link
+                      to={`/app/rotas/${route.id}`}
+                      className="text-base font-bold uppercase tracking-[-0.02em] hover:underline truncate"
+                    >
+                      {route.title}
+                    </Link>
+                    <StatusBadge status={route.status} />
+                    {route.returnToBase && (
+                      <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-muted)]">
+                        RETORNO À BASE
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[var(--fg-muted)]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5" />
+                      {formatDateBR(route.routeDate)}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5" />
+                      {route.driver.name}
+                      {route.driver.vehicleInfo ? ` (${route.driver.vehicleInfo})` : ''}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] text-[var(--fg-primary)]">
+                      <RouteIcon className="w-3.5 h-3.5 text-[var(--fg-muted)]" />
+                      {route.counts.total} parada{route.counts.total === 1 ? '' : 's'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-tech text-[11px] text-[var(--fg-muted)]">
+                    <span>DIST: {formatDistance(route.estimatedDistanceMeters)}</span>
+                    <span>TEMPO: {formatDuration(route.estimatedDurationSeconds)}</span>
+                    {route.estimatedSavingsMeters !== null && route.estimatedSavingsMeters > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[#2f7d4c]">
+                        <Sparkles className="w-3 h-3" />
+                        ECONOMIA: {formatDistance(route.estimatedSavingsMeters)} (
+                        {route.savingsPercent.toFixed(1).replace('.', ',')}%)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    variant={route.status === 'DRAFT' ? 'primary' : 'outline'}
+                    size="compact"
+                    onClick={() => navigate(`/app/rotas/${route.id}`)}
+                  >
+                    {route.status === 'DRAFT' ? 'Planejar / Otimizar' : 'Abrir Rota'}
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </AppShell>
+  );
+}
