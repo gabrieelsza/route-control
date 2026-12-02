@@ -141,7 +141,7 @@ export function DeliveryImportPage() {
 
   function updateRowField(
     rowNumber: number,
-    field: keyof ValidatedImportRow['data'],
+    field: Exclude<keyof ValidatedImportRow['data'], 'isStandard'>,
     value: string
   ) {
     setRows((prev) =>
@@ -166,6 +166,22 @@ export function DeliveryImportPage() {
               selectedForImport: basicValid ? true : row.selectedForImport,
             };
           })
+        : prev
+    );
+  }
+
+  function toggleRowStandard(rowNumber: number, checked: boolean) {
+    setRows((prev) =>
+      prev
+        ? prev.map((row) =>
+            row.rowNumber === rowNumber
+              ? {
+                  ...row,
+                  data: { ...row.data, isStandard: checked },
+                  edited: true,
+                }
+              : row
+          )
         : prev
     );
   }
@@ -211,6 +227,8 @@ export function DeliveryImportPage() {
         addressText: row.data.addressText,
         recipientPhone: row.data.recipientPhone,
         orderCode: row.data.orderCode,
+        isStandard: Boolean(row.data.isStandard),
+        productNotes: row.data.productNotes ?? null,
         notes: row.data.notes,
       }))
     );
@@ -331,8 +349,8 @@ export function DeliveryImportPage() {
                       : 'Clique para escolher uma planilha .csv ou .xlsx'}
                   </p>
                   <p className="text-xs text-[var(--fg-muted)] mt-0.5">
-                    Colunas aceitas: endereco*, destinatario*, telefone, pedido, observacoes • Até
-                    200 linhas e 5 MB.
+                    Colunas aceitas: endereco*, destinatario*, telefone, pedido, entrega_padrao,
+                    observacoes_produto (opcional), observacoes • Até 200 linhas e 5 MB.
                   </p>
                 </div>
               </div>
@@ -482,11 +500,23 @@ export function DeliveryImportPage() {
                           {row.data.orderCode}
                         </span>
                       )}
+
+                      {row.data.isStandard && (
+                        <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-primary)]">
+                          ENTREGA PADRÃO
+                        </span>
+                      )}
                     </div>
 
                     <p className="mt-1.5 text-sm text-[var(--fg-primary)]">
                       {row.data.addressText || '(Sem endereço)'}
                     </p>
+
+                    {row.data.productNotes && (
+                      <p className="mt-1 text-xs text-[var(--fg-muted)]">
+                        Produto: {row.data.productNotes}
+                      </p>
+                    )}
 
                     {row.errors.length > 0 && !row.edited && (
                       <ul className="mt-1.5 space-y-0.5 text-xs text-[#ff3b30]">
@@ -581,6 +611,31 @@ export function DeliveryImportPage() {
                           className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)]"
                         />
                       </div>
+                    </div>
+                    <div>
+                      <label className="inline-flex items-center gap-2 text-xs text-[var(--fg-primary)] cursor-pointer select-none h-[38px]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(row.data.isStandard)}
+                          onChange={(e) => toggleRowStandard(row.rowNumber, e.target.checked)}
+                          className="accent-[#f9f4eb] w-4 h-4 rounded-[4px]"
+                        />
+                        <span className="font-mono-tech text-[11px]">ENTREGA PADRÃO</span>
+                      </label>
+                    </div>
+                    <div>
+                      <label className="block font-mono-tech text-[10px] text-[var(--fg-muted)] mb-1">
+                        OBSERVAÇÕES SOBRE O PRODUTO (OPCIONAL)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Opcional — deixe vazio por privacidade"
+                        value={row.data.productNotes ?? ''}
+                        onChange={(e) =>
+                          updateRowField(row.rowNumber, 'productNotes', e.target.value)
+                        }
+                        className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)]"
+                      />
                     </div>
                   </div>
                 )}

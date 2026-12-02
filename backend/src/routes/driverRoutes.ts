@@ -21,6 +21,18 @@ export async function driverRoutes(app: FastifyInstance): Promise<void> {
     driverRouteController.startRoute
   );
 
+  app.patch<{ Params: { id: string } }>(
+    '/api/driver/routes/:id/tracking-consent',
+    { preHandler: driverPreHandler },
+    driverRouteController.updateTrackingConsent
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/api/driver/routes/:id/location',
+    { preHandler: driverPreHandler },
+    driverRouteController.postLocation
+  );
+
   app.post<{ Params: { id: string; stopId: string } }>(
     '/api/driver/routes/:id/stops/:stopId/complete',
     { preHandler: driverPreHandler },

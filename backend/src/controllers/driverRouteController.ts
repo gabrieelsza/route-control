@@ -3,8 +3,14 @@ import {
   completeStopSchema,
   failStopSchema,
   revertStopSchema,
+  startRouteSchema,
 } from '../schemas/executionSchema.js';
+import {
+  locationPingPayloadSchema,
+  updateTrackingConsentSchema,
+} from '../schemas/trackingSchema.js';
 import { driverRouteService } from '../services/driverRouteService.js';
+import { trackingService } from '../services/trackingService.js';
 
 export const driverRouteController = {
   async listMyRoutes(request: FastifyRequest, reply: FastifyReply) {
@@ -34,7 +40,45 @@ export const driverRouteController = {
   ) {
     const tenantId = request.auth!.tenantId!;
     const driverId = request.auth!.userId;
-    const result = await driverRouteService.startRoute(tenantId, driverId, request.params.id);
+    const payload = startRouteSchema.parse(request.body ?? {});
+    const result = await driverRouteService.startRoute(
+      tenantId,
+      driverId,
+      request.params.id,
+      payload
+    );
+    return reply.status(200).send(result);
+  },
+
+  async updateTrackingConsent(
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) {
+    const tenantId = request.auth!.tenantId!;
+    const driverId = request.auth!.userId;
+    const payload = updateTrackingConsentSchema.parse(request.body ?? {});
+    const result = await driverRouteService.updateTrackingConsent(
+      tenantId,
+      driverId,
+      request.params.id,
+      payload
+    );
+    return reply.status(200).send(result);
+  },
+
+  async postLocation(
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) {
+    const tenantId = request.auth!.tenantId!;
+    const driverId = request.auth!.userId;
+    const payload = locationPingPayloadSchema.parse(request.body ?? {});
+    const result = await trackingService.recordDriverLocation(
+      tenantId,
+      driverId,
+      request.params.id,
+      payload
+    );
     return reply.status(200).send(result);
   },
 

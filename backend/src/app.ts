@@ -4,6 +4,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import jwt from '@fastify/jwt';
 import multipart from '@fastify/multipart';
+import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { env } from './config/env.js';
 import { createLoggerOptions } from './config/logger.js';
@@ -19,6 +20,7 @@ import { driversRoutes } from './routes/driversRoutes.js';
 import { eventsRoutes } from './routes/eventsRoutes.js';
 import { healthRoutes } from './routes/healthRoutes.js';
 import { routeRoutes } from './routes/routeRoutes.js';
+import { trackingWsRoutes } from './routes/trackingWsRoutes.js';
 
 export interface BuildAppOptions {
   logStream?: Writable;
@@ -53,6 +55,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     limits: {
       fileSize: 5 * 1024 * 1024, // 5 MB (TRD §2)
       files: 1,
+    },
+  });
+
+  app.register(websocket, {
+    options: {
+      maxPayload: 16 * 1024, // 16 KB — frames JSON leves de telemetria GPS
     },
   });
 
@@ -102,6 +110,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.register(driverRoutes);
   app.register(dashboardRoutes);
   app.register(eventsRoutes);
+  app.register(trackingWsRoutes);
 
   return app;
 }

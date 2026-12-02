@@ -5,10 +5,14 @@ import {
   type CompleteStopInput,
   type FailStopInput,
   type RevertStopInput,
+  type StartRouteInput,
 } from '../schemas/executionSchema.js';
+import type { UpdateTrackingConsentInput } from '../schemas/trackingSchema.js';
 import { AppError } from '../utils/errors.js';
 import { assertRouteTransition } from '../utils/stateMachine.js';
 import { sseHub } from './sseHub.js';
+import { computeTrackingSignal, extractLatestStopExecutedAt } from './trackingService.js';
+import { trackingWsHub } from './trackingWsHub.js';
 
 type DriverRouteRecord = NonNullable<
   Awaited<ReturnType<typeof routeRepository.findOwnedByDriver>>
@@ -44,6 +48,10 @@ function serializeDriverRouteDetail(route: DriverRouteRecord) {
       originLat: route.originLat,
       originLng: route.originLng,
       returnToBase: route.returnToBase,
+      notes: route.notes,
+      trackingConsentStatus: route.trackingConsentStatus,
+      trackingConsentUpdatedAt: route.trackingConsentUpdatedAt,
+      lastLocationAt: route.lastLocationAt,
       estimatedDistanceMeters: route.estimatedDistanceMeters,
       estimatedDurationSeconds: route.estimatedDurationSeconds,
       publishedAt: route.publishedAt,
@@ -71,6 +79,8 @@ function serializeDriverRouteDetail(route: DriverRouteRecord) {
         lat: s.delivery.lat,
         lng: s.delivery.lng,
         orderCode: s.delivery.orderCode,
+        isStandard: s.delivery.isStandard,
+        productNotes: s.delivery.productNotes,
         notes: s.delivery.notes,
         status: s.delivery.status,
       },
@@ -114,6 +124,10 @@ export const driverRouteService = {
         originLat: r.originLat,
         originLng: r.originLng,
         returnToBase: r.returnToBase,
+        notes: r.notes,
+        trackingConsentStatus: r.trackingConsentStatus,
+        trackingConsentUpdatedAt: r.trackingConsentUpdatedAt,
+        lastLocationAt: r.lastLocationAt,
         estimatedDistanceMeters: r.estimatedDistanceMeters,
         estimatedDurationSeconds: r.estimatedDurationSeconds,
         publishedAt: r.publishedAt,
@@ -137,10 +151,16 @@ export const driverRouteService = {
   },
 
   /**
-   * RF-013 / RN-009:
-   * Inicia execução da rota (PUBLISHED → IN_PROGRESS) registrando startedAt.
+   * RF-013 / RN-009 / RN-017:
+   * Inicia execução da rota (PUBLISHED → IN_PROGRESS) registrando startedAt
+   * e opcionalmente o consentimento inicial de compartilhamento GPS.
    */
-  async startRoute(tenantId: string, driverId: string, routeId: string) {
+  async startRoute(
+    tenantId: string,
+    driverId: string,
+    routeId: string,
+    input: StartRouteInput = {}
+  ) {
     const route = await routeRepository.findOwnedByDriver(tenantId, driverId, routeId);
     if (!route) {
       throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada ou ainda não liberada.');
@@ -153,11 +173,20 @@ export const driverRouteService = {
     );
 
     const startedAt = new Date();
+    const consentStatus = input.trackingConsent ?? route.trackingConsentStatus;
+    const consentUpdatedAt = input.trackingConsent ? startedAt : route.trackingConsentUpdatedAt;
+
     await prisma.route.update({
       where: { id: route.id },
       data: {
         status: 'IN_PROGRESS',
         startedAt,
+        ...(input.trackingConsent
+          ? {
+              trackingConsentStatus: input.trackingConsent,
+              trackingConsentUpdatedAt: startedAt,
+            }
+          : {}),
       },
     });
 
@@ -165,9 +194,85 @@ export const driverRouteService = {
       routeId: route.id,
       driverId,
       startedAt: startedAt.toISOString(),
+      trackingConsentStatus: consentStatus,
+    });
+
+    if (input.trackingConsent) {
+      const signal = computeTrackingSignal(
+        {
+          routeStatus: 'IN_PROGRESS',
+          trackingConsentStatus: consentStatus,
+          startedAt,
+          lastLocationAt: route.lastLocationAt,
+          lastStopExecutedAt: extractLatestStopExecutedAt(route.stops),
+        },
+        startedAt
+      );
+      trackingWsHub.broadcastTrackingStatus(tenantId, route.id, {
+        driverId,
+        consentStatus,
+        signalState: signal.signalState,
+        timestamp: (consentUpdatedAt ?? startedAt).toISOString(),
+      });
+    }
+
+    const refreshed = (await routeRepository.findOwnedByDriver(tenantId, driverId, routeId))!;
+    return serializeDriverRouteDetail(refreshed);
+  },
+
+  /**
+   * RF-013 / RF-019 / RN-017:
+   * Atualiza explicitamente o consentimento de compartilhamento de localização GPS
+   * durante rota IN_PROGRESS (GRANTED, DENIED ou REVOKED).
+   */
+  async updateTrackingConsent(
+    tenantId: string,
+    driverId: string,
+    routeId: string,
+    input: UpdateTrackingConsentInput
+  ) {
+    const route = await routeRepository.findOwnedByDriver(tenantId, driverId, routeId);
+    if (!route) {
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada ou ainda não liberada.');
+    }
+
+    assertRouteInProgressForExecution(route.status);
+
+    const now = new Date();
+    await prisma.route.update({
+      where: { id: route.id },
+      data: {
+        trackingConsentStatus: input.status,
+        trackingConsentUpdatedAt: now,
+      },
     });
 
     const refreshed = (await routeRepository.findOwnedByDriver(tenantId, driverId, routeId))!;
+    const signal = computeTrackingSignal(
+      {
+        routeStatus: refreshed.status,
+        trackingConsentStatus: refreshed.trackingConsentStatus,
+        startedAt: refreshed.startedAt,
+        lastLocationAt: refreshed.lastLocationAt,
+        lastStopExecutedAt: extractLatestStopExecutedAt(refreshed.stops),
+      },
+      now
+    );
+
+    trackingWsHub.broadcastTrackingStatus(tenantId, route.id, {
+      driverId,
+      consentStatus: refreshed.trackingConsentStatus,
+      signalState: signal.signalState,
+      timestamp: now.toISOString(),
+    });
+
+    sseHub.publish(tenantId, 'route.updated', {
+      routeId: route.id,
+      driverId,
+      changeType: 'TRACKING_CONSENT_UPDATED',
+      timestamp: now.toISOString(),
+    });
+
     return serializeDriverRouteDetail(refreshed);
   },
 
@@ -577,11 +682,19 @@ export const driverRouteService = {
     });
 
     const refreshed = (await routeRepository.findOwnedByDriver(tenantId, driverId, routeId))!;
+    const completedAtIso = (refreshed.completedAt ?? new Date()).toISOString();
     sseHub.publish(tenantId, 'route.completed', {
       routeId: route.id,
       driverId,
-      completedAt: (refreshed.completedAt ?? new Date()).toISOString(),
+      completedAt: completedAtIso,
     });
+    trackingWsHub.broadcastTrackingStatus(tenantId, route.id, {
+      driverId,
+      consentStatus: refreshed.trackingConsentStatus,
+      signalState: 'NO_CONSENT',
+      timestamp: completedAtIso,
+    });
+    trackingWsHub.clearRouteSubscriptions(tenantId, route.id);
 
     return {
       ...serializeDriverRouteDetail(refreshed),

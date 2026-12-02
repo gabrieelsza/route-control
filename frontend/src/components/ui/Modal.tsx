@@ -7,10 +7,11 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   tag?: string;
+  size?: 'default' | 'wide';
   children: ReactNode;
 }
 
-export function Modal({ open, onClose, title, tag, children }: ModalProps) {
+export function Modal({ open, onClose, title, tag, size = 'default', children }: ModalProps) {
   useEffect(() => {
     if (!open) return;
 
@@ -41,7 +42,9 @@ export function Modal({ open, onClose, title, tag, children }: ModalProps) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto surface-modal text-[var(--fg-primary)] p-5 sm:p-6 my-auto"
+        className={`w-full ${
+          size === 'wide' ? 'max-w-5xl' : 'max-w-lg'
+        } max-h-[90dvh] overflow-y-auto surface-modal text-[var(--fg-primary)] p-5 sm:p-6 my-auto`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 pb-2">

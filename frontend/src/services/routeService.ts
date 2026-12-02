@@ -3,6 +3,7 @@ import type {
   CloseRoutePayload,
   CloseRouteResponse,
   CreateRoutePayload,
+  LiveRouteResponse,
   OptimizeRouteResponse,
   RouteDetailResponse,
   RoutesListResponse,
@@ -33,6 +34,10 @@ export const routeService = {
     return apiRequest<RouteDetailResponse>(`/routes/${id}`);
   },
 
+  getRouteLive(id: string) {
+    return apiRequest<LiveRouteResponse>(`/routes/${id}/live`);
+  },
+
   createRoute(payload: CreateRoutePayload) {
     return apiRequest<RouteDetailResponse>('/routes', {
       method: 'POST',
@@ -44,6 +49,13 @@ export const routeService = {
     return apiRequest<RouteDetailResponse>(`/routes/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    });
+  },
+
+  updateRouteNotes(id: string, notes: string | null) {
+    return apiRequest<RouteDetailResponse>(`/routes/${id}/notes`, {
+      method: 'PATCH',
+      body: JSON.stringify({ notes }),
     });
   },
 

@@ -23,6 +23,7 @@ export function CompanySettingsPage() {
   const [companyName, setCompanyName] = useState('');
   const [companyDoc, setCompanyDoc] = useState('');
   const [defaultOriginAddress, setDefaultOriginAddress] = useState('');
+  const [defaultProductNotes, setDefaultProductNotes] = useState('');
   const [companyFeedback, setCompanyFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -62,6 +63,7 @@ export function CompanySettingsPage() {
       setCompanyName(companyQuery.data.name);
       setCompanyDoc(companyQuery.data.document ?? '');
       setDefaultOriginAddress(companyQuery.data.defaultOriginAddress ?? '');
+      setDefaultProductNotes(companyQuery.data.defaultProductNotes ?? '');
     }
   }, [companyQuery.data]);
 
@@ -71,6 +73,7 @@ export function CompanySettingsPage() {
         name: companyName,
         document: companyDoc || null,
         defaultOriginAddress: defaultOriginAddress || null,
+        defaultProductNotes: defaultProductNotes.trim() || null,
       }),
     onSuccess: async () => {
       await Promise.all([
@@ -263,6 +266,27 @@ export function CompanySettingsPage() {
                     : 'GEOCODIFICAÇÃO DA BASE: PENDENTE — REVISE O ENDEREÇO PARA OTIMIZAÇÃO AUTOMÁTICA'}
                 </p>
               )}
+
+              <div>
+                <label
+                  htmlFor="company-default-product-notes"
+                  className="block font-mono-tech text-[11px] text-[var(--fg-muted)] mb-1.5"
+                >
+                  OBSERVAÇÃO PADRÃO DE PRODUTO (ENTREGAS PADRÃO — OPCIONAL)
+                </label>
+                <textarea
+                  id="company-default-product-notes"
+                  rows={2}
+                  maxLength={500}
+                  value={defaultProductNotes}
+                  onChange={(e) => setDefaultProductNotes(e.target.value)}
+                  placeholder="Ex.: Malote térmico lacrado — manter na vertical (deixe vazio se preferir omitir por privacidade)"
+                  className="w-full px-3.5 py-2.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-base sm:text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)] resize-y"
+                />
+                <p className="mt-1 text-xs text-[var(--fg-muted)]">
+                  Opcional. Pode ser herdada ao marcar uma entrega como Entrega Padrão, mantendo liberdade para omitir ou alterar por privacidade.
+                </p>
+              </div>
 
               {companyFeedback && (
                 <div

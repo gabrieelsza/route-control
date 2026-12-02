@@ -24,6 +24,7 @@ describe('Pacote 7 (Integration) — Painel do Dia em Tempo Real (SSE) e Histór
 
   beforeEach(async () => {
     sseHub.clearAll();
+    await prisma.routeLocationPing.deleteMany();
     await prisma.deliveryStatusLog.deleteMany();
     await prisma.routeStop.deleteMany();
     await prisma.delivery.deleteMany();

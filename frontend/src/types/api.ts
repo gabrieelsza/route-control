@@ -19,6 +19,7 @@ export interface TenantInfo {
   defaultOriginAddress: string | null;
   defaultOriginLat: number | null;
   defaultOriginLng: number | null;
+  defaultProductNotes?: string | null;
 }
 
 export interface SessionResponse {
@@ -85,6 +86,7 @@ export interface UpdateCompanyPayload {
   name?: string;
   document?: string | null;
   defaultOriginAddress?: string | null;
+  defaultProductNotes?: string | null;
 }
 
 export interface ManagerUser {
@@ -164,6 +166,96 @@ export type FailureReasonCode =
   | 'ESTABLISHMENT_CLOSED'
   | 'OTHER';
 
+export type TrackingConsentStatus = 'NOT_ASKED' | 'GRANTED' | 'DENIED' | 'REVOKED';
+export type TrackingSignalState = 'ONLINE' | 'STALE' | 'NO_SIGNAL' | 'NO_CONSENT';
+
+export interface TrackingLocationPoint {
+  lat: number;
+  lng: number;
+  accuracyMeters: number | null;
+  heading: number | null;
+  speedMps: number | null;
+  recordedAt: string;
+}
+
+export interface RouteTrackingSummary {
+  consentStatus: TrackingConsentStatus | string;
+  consentUpdatedAt?: string | null;
+  lastLocationAt: string | null;
+  signalState: TrackingSignalState;
+  inactiveMinutes: number | null;
+  isInactiveAlert: boolean;
+  inactivityThresholdMinutes?: number;
+}
+
+export interface StartRoutePayload {
+  trackingConsent?: 'GRANTED' | 'DENIED';
+}
+
+export interface UpdateTrackingConsentPayload {
+  status: 'GRANTED' | 'DENIED' | 'REVOKED';
+}
+
+export interface LocationPingPayload {
+  lat: number;
+  lng: number;
+  accuracyMeters?: number | null;
+  heading?: number | null;
+  speedMps?: number | null;
+  recordedAt?: string;
+}
+
+export interface LiveRouteFeedEvent {
+  id: string;
+  kind: 'INACTIVITY_ALERT' | 'STOP_COMPLETED' | 'STOP_FAILED' | 'STOP_UPDATED' | 'ROUTE_STARTED';
+  severity: 'info' | 'success' | 'warning' | 'danger';
+  title: string;
+  detail: string | null;
+  timestamp: string;
+}
+
+export interface LiveRouteResponse {
+  route: {
+    id: string;
+    title: string;
+    routeDate: string;
+    status: RouteStatus;
+    originAddress: string;
+    originLat: number | null;
+    originLng: number | null;
+    returnToBase: boolean;
+    notes?: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    driver: RouteDriverInfo;
+  };
+  tracking: {
+    consentStatus: TrackingConsentStatus | string;
+    consentUpdatedAt: string | null;
+    lastLocation: TrackingLocationPoint | null;
+    signalState: TrackingSignalState;
+    inactiveMinutes: number | null;
+    isInactiveAlert: boolean;
+    inactivityThresholdMinutes: number;
+    recentTrail: TrackingLocationPoint[];
+  };
+  progress: DashboardStopCounts;
+  stops: RouteStopDetail[];
+  feed: LiveRouteFeedEvent[];
+}
+
+export interface DashboardAlert {
+  id: string;
+  kind: 'INACTIVITY' | 'STOP_FAILED';
+  severity: 'warning' | 'danger';
+  routeId: string;
+  routeTitle: string;
+  driverName: string;
+  title: string;
+  detail: string | null;
+  timestamp: string;
+}
+
 export interface DriverRouteSummary {
   id: string;
   title: string;
@@ -173,6 +265,10 @@ export interface DriverRouteSummary {
   originLat?: number | null;
   originLng?: number | null;
   returnToBase: boolean;
+  notes?: string | null;
+  trackingConsentStatus?: TrackingConsentStatus | string;
+  trackingConsentUpdatedAt?: string | null;
+  lastLocationAt?: string | null;
   estimatedDistanceMeters: number | null;
   estimatedDurationSeconds: number | null;
   publishedAt: string | null;
@@ -194,6 +290,8 @@ export interface DriverStopDelivery {
   lat: number | null;
   lng: number | null;
   orderCode: string | null;
+  isStandard?: boolean;
+  productNotes?: string | null;
   notes: string | null;
   status: DeliveryStatus;
 }
@@ -277,6 +375,8 @@ export interface DeliveryItem {
   lng: number | null;
   geocoded: boolean;
   orderCode: string | null;
+  isStandard?: boolean;
+  productNotes?: string | null;
   notes: string | null;
   status: DeliveryStatus;
   currentRouteId: string | null;
@@ -308,6 +408,9 @@ export interface CreateDeliveryPayload {
   addressText: string;
   recipientPhone?: string;
   orderCode?: string;
+  isStandard?: boolean;
+  productNotes?: string | null;
+  useDefaultProductNotes?: boolean;
   notes?: string;
 }
 
@@ -316,6 +419,8 @@ export interface UpdateDeliveryPayload {
   addressText?: string;
   recipientPhone?: string | null;
   orderCode?: string | null;
+  isStandard?: boolean;
+  productNotes?: string | null;
   notes?: string | null;
 }
 
@@ -346,6 +451,8 @@ export interface ValidatedImportRow {
     addressText: string;
     recipientPhone: string | null;
     orderCode: string | null;
+    isStandard?: boolean;
+    productNotes?: string | null;
     notes: string | null;
   };
   geocode: {
@@ -373,6 +480,9 @@ export interface ImportConfirmRowPayload {
   addressText: string;
   recipientPhone?: string | null;
   orderCode?: string | null;
+  isStandard?: boolean;
+  productNotes?: string | null;
+  useDefaultProductNotes?: boolean;
   notes?: string | null;
 }
 
@@ -411,6 +521,9 @@ export interface RouteSummaryItem {
   originLat: number | null;
   originLng: number | null;
   returnToBase: boolean;
+  notes?: string | null;
+  trackingConsentStatus?: TrackingConsentStatus | string;
+  tracking?: RouteTrackingSummary;
   estimatedDistanceMeters: number | null;
   estimatedDurationSeconds: number | null;
   baselineDistanceMeters: number | null;
@@ -433,6 +546,8 @@ export interface RouteStopDeliveryInfo {
   lng: number | null;
   geocoded: boolean;
   orderCode: string | null;
+  isStandard?: boolean;
+  productNotes?: string | null;
   notes: string | null;
   status: DeliveryStatus;
 }
@@ -510,6 +625,7 @@ export interface CreateRoutePayload {
   deliveryIds: string[];
   originAddress?: string;
   returnToBase?: boolean;
+  notes?: string | null;
 }
 
 export interface UpdateRoutePayload {
@@ -518,6 +634,7 @@ export interface UpdateRoutePayload {
   driverId?: string;
   originAddress?: string;
   returnToBase?: boolean;
+  notes?: string | null;
 }
 
 export interface ApiErrorPayload {
@@ -544,6 +661,8 @@ export interface DashboardStopItem {
     recipientPhone: string | null;
     addressText: string;
     orderCode: string | null;
+    isStandard?: boolean;
+    productNotes?: string | null;
     notes: string | null;
     status: DeliveryStatus;
     canBeScheduled: boolean;
@@ -564,6 +683,7 @@ export interface DashboardDriverRouteRef {
   status: RouteStatus;
   startedAt: string | null;
   completedAt: string | null;
+  tracking?: RouteTrackingSummary;
   counts: DashboardStopCounts;
 }
 
@@ -589,6 +709,9 @@ export interface DashboardActiveRoute {
   status: RouteStatus;
   originAddress: string;
   returnToBase: boolean;
+  notes?: string | null;
+  trackingConsentStatus?: TrackingConsentStatus | string;
+  tracking?: RouteTrackingSummary;
   estimatedDistanceMeters: number | null;
   estimatedDurationSeconds: number | null;
   publishedAt: string | null;
@@ -615,6 +738,7 @@ export interface DashboardTodayResponse {
   };
   byDriver: DashboardDriverSummary[];
   activeRoutes: DashboardActiveRoute[];
+  alerts?: DashboardAlert[];
 }
 
 export interface HistoryDriverOption {
@@ -631,6 +755,9 @@ export interface HistoryRouteListItem {
   status: RouteStatus;
   originAddress: string;
   returnToBase: boolean;
+  notes?: string | null;
+  trackingConsentStatus?: TrackingConsentStatus | string;
+  tracking?: RouteTrackingSummary;
   estimatedDistanceMeters: number | null;
   estimatedDurationSeconds: number | null;
   startedAt: string | null;
@@ -668,6 +795,7 @@ export interface HistoryRouteDetailResponse {
     status: RouteStatus;
     originAddress: string;
     returnToBase: boolean;
+    notes?: string | null;
     estimatedDistanceMeters: number | null;
     estimatedDurationSeconds: number | null;
     publishedAt: string | null;

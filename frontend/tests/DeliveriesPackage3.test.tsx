@@ -224,6 +224,8 @@ describe('Pacote 3 — Entregas e Importação com Pré-Validação', () => {
           addressText: 'Rua Augusta, 1500 - São Paulo',
           recipientPhone: '11999991111',
           orderCode: 'PED-10',
+          isStandard: false,
+          productNotes: null,
           notes: null,
         },
       ]);

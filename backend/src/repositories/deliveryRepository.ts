@@ -10,6 +10,8 @@ export interface CreateDeliveryRecordData {
   lat: number | null;
   lng: number | null;
   orderCode?: string | null;
+  isStandard?: boolean;
+  productNotes?: string | null;
   notes?: string | null;
 }
 
@@ -21,6 +23,8 @@ export interface UpdateDeliveryRecordData {
   lat?: number | null;
   lng?: number | null;
   orderCode?: string | null;
+  isStandard?: boolean;
+  productNotes?: string | null;
   notes?: string | null;
 }
 
@@ -120,6 +124,7 @@ export const deliveryRepository = {
             normalizeText(delivery.addressText).includes(q) ||
             (delivery.orderCode ? normalizeText(delivery.orderCode).includes(q) : false) ||
             (delivery.recipientPhone ? normalizeText(delivery.recipientPhone).includes(q) : false) ||
+            (delivery.productNotes ? normalizeText(delivery.productNotes).includes(q) : false) ||
             (delivery.notes ? normalizeText(delivery.notes).includes(q) : false)
           );
         })
@@ -167,6 +172,8 @@ export const deliveryRepository = {
         lat: data.lat,
         lng: data.lng,
         orderCode: data.orderCode ?? null,
+        isStandard: data.isStandard ?? false,
+        productNotes: data.productNotes ?? null,
         notes: data.notes ?? null,
         status: 'PENDING',
         currentRouteId: null,
@@ -189,6 +196,8 @@ export const deliveryRepository = {
             lat: row.lat,
             lng: row.lng,
             orderCode: row.orderCode ?? null,
+            isStandard: row.isStandard ?? false,
+            productNotes: row.productNotes ?? null,
             notes: row.notes ?? null,
             status: 'PENDING',
             currentRouteId: null,

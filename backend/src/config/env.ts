@@ -12,6 +12,7 @@ const envSchema = z.object({
   ORS_API_KEY: z.string().optional().default(''),
   GOOGLE_MAPS_API_KEY: z.string().optional().default(''),
   NOMINATIM_USER_AGENT: z.string().default('ControleRotasMVP/1.0 (contato@local.dev)'),
+  TRACKING_INACTIVITY_THRESHOLD_MINUTES: z.coerce.number().int().min(1).max(120).default(5),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import type { HistoryRoutesQuery } from '../schemas/dashboardSchema.js';
 import { AppError } from '../utils/errors.js';
+import { computeTrackingSignal, extractLatestStopExecutedAt } from './trackingService.js';
 
 function getTodayIsoDate(): string {
   const now = new Date();
@@ -75,6 +76,8 @@ export const dashboardService = {
                   recipientPhone: true,
                   addressText: true,
                   orderCode: true,
+                  isStandard: true,
+                  productNotes: true,
                   notes: true,
                   status: true,
                   currentRouteId: true,
@@ -134,6 +137,13 @@ export const dashboardService = {
           status: string;
           startedAt: Date | null;
           completedAt: Date | null;
+          tracking: {
+            consentStatus: string;
+            signalState: string;
+            lastLocationAt: Date | null;
+            inactiveMinutes: number | null;
+            isInactiveAlert: boolean;
+          };
           counts: ReturnType<typeof computeStopCounts>;
         }>;
       }
@@ -141,6 +151,14 @@ export const dashboardService = {
 
     const activeRoutes = sortedRoutes.map((route) => {
       const counts = computeStopCounts(route.stops);
+      const signal = computeTrackingSignal({
+        routeStatus: route.status,
+        trackingConsentStatus: route.trackingConsentStatus,
+        startedAt: route.startedAt,
+        lastLocationAt: route.lastLocationAt,
+        lastStopExecutedAt: extractLatestStopExecutedAt(route.stops),
+      });
+
       totalDeliveries += counts.total;
       completed += counts.completed;
       pending += counts.pending;
@@ -159,6 +177,13 @@ export const dashboardService = {
         status: route.status,
         startedAt: route.startedAt,
         completedAt: route.completedAt,
+        tracking: {
+          consentStatus: route.trackingConsentStatus,
+          signalState: signal.signalState,
+          lastLocationAt: route.lastLocationAt,
+          inactiveMinutes: signal.inactiveMinutes,
+          isInactiveAlert: signal.isInactiveAlert,
+        },
         counts,
       };
 
@@ -193,6 +218,16 @@ export const dashboardService = {
         status: route.status,
         originAddress: route.originAddress,
         returnToBase: route.returnToBase,
+        notes: route.notes,
+        tracking: {
+          consentStatus: route.trackingConsentStatus,
+          consentUpdatedAt: route.trackingConsentUpdatedAt,
+          lastLocationAt: route.lastLocationAt,
+          signalState: signal.signalState,
+          inactiveMinutes: signal.inactiveMinutes,
+          isInactiveAlert: signal.isInactiveAlert,
+          inactivityThresholdMinutes: signal.inactivityThresholdMinutes,
+        },
         estimatedDistanceMeters: route.estimatedDistanceMeters,
         estimatedDurationSeconds: route.estimatedDurationSeconds,
         publishedAt: route.publishedAt,
@@ -216,6 +251,8 @@ export const dashboardService = {
             recipientPhone: s.delivery.recipientPhone,
             addressText: s.delivery.addressText,
             orderCode: s.delivery.orderCode,
+            isStandard: s.delivery.isStandard,
+            productNotes: s.delivery.productNotes,
             notes: s.delivery.notes,
             status: s.delivery.status,
             canBeScheduled:
@@ -224,6 +261,53 @@ export const dashboardService = {
         })),
       };
     });
+
+    type DashboardAlert = {
+      id: string;
+      kind: 'INACTIVITY' | 'STOP_FAILED';
+      severity: 'warning' | 'danger';
+      routeId: string;
+      routeTitle: string;
+      driverName: string;
+      title: string;
+      detail: string | null;
+      timestamp: string;
+    };
+
+    const alerts: DashboardAlert[] = [];
+    const nowIso = new Date().toISOString();
+
+    for (const r of activeRoutes) {
+      if (r.status === 'IN_PROGRESS' && r.tracking.isInactiveAlert) {
+        alerts.push({
+          id: `inactivity-${r.id}`,
+          kind: 'INACTIVITY',
+          severity: 'warning',
+          routeId: r.id,
+          routeTitle: r.title,
+          driverName: r.driver.name,
+          title: `${r.driver.name} sem sinal/atualização há ${r.tracking.inactiveMinutes ?? r.tracking.inactivityThresholdMinutes} min`,
+          detail: `Rota "${r.title}" em andamento sem ping GPS recente nem atualização de entrega.`,
+          timestamp: r.tracking.lastLocationAt?.toISOString() ?? r.startedAt?.toISOString() ?? nowIso,
+        });
+      }
+
+      for (const stop of r.stops) {
+        if (stop.status === 'FAILED') {
+          alerts.push({
+            id: `failed-${stop.id}`,
+            kind: 'STOP_FAILED',
+            severity: 'danger',
+            routeId: r.id,
+            routeTitle: r.title,
+            driverName: r.driver.name,
+            title: `Ocorrência em ${stop.delivery.recipientName}`,
+            detail: stop.executionNotes ?? stop.failureReason ?? null,
+            timestamp: stop.executedAt?.toISOString() ?? nowIso,
+          });
+        }
+      }
+    }
 
     const byDriver = Array.from(driverMap.values())
       .map((entry) => ({
@@ -258,6 +342,7 @@ export const dashboardService = {
       },
       byDriver,
       activeRoutes,
+      alerts,
     };
   },
 
@@ -339,6 +424,7 @@ export const dashboardService = {
           status: route.status,
           originAddress: route.originAddress,
           returnToBase: route.returnToBase,
+          notes: route.notes,
           estimatedDistanceMeters: route.estimatedDistanceMeters,
           estimatedDurationSeconds: route.estimatedDurationSeconds,
           startedAt: route.startedAt,
@@ -353,7 +439,7 @@ export const dashboardService = {
   },
 
   /**
-   * RF-018 / RN-001 / RN-011 / RN-013 / RN-015:
+   * RF-018 / RN-001 / RN-011 / RN-013 / RN-015 / RN-018:
    * Detalha uma rota encerrada com todas as paradas (desfecho, horário, recebedor,
    * motivo de falha, autoria original e disponibilidade p/ reagendar) e logs de auditoria.
    */
@@ -385,6 +471,8 @@ export const dashboardService = {
                 recipientPhone: true,
                 addressText: true,
                 orderCode: true,
+                isStandard: true,
+                productNotes: true,
                 notes: true,
                 status: true,
                 currentRouteId: true,
@@ -443,6 +531,7 @@ export const dashboardService = {
         status: route.status,
         originAddress: route.originAddress,
         returnToBase: route.returnToBase,
+        notes: route.notes,
         estimatedDistanceMeters: route.estimatedDistanceMeters,
         estimatedDurationSeconds: route.estimatedDurationSeconds,
         publishedAt: route.publishedAt,
@@ -467,6 +556,8 @@ export const dashboardService = {
           recipientPhone: s.delivery.recipientPhone,
           addressText: s.delivery.addressText,
           orderCode: s.delivery.orderCode,
+          isStandard: s.delivery.isStandard,
+          productNotes: s.delivery.productNotes,
           notes: s.delivery.notes,
           status: s.delivery.status,
           canBeScheduled:

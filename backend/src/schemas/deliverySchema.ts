@@ -36,6 +36,9 @@ export const createDeliverySchema = z.object({
     .max(300, 'O endereço deve ter no máximo 300 caracteres.'),
   recipientPhone: optionalCleanString(40),
   orderCode: optionalCleanString(80),
+  isStandard: z.boolean().optional().default(false),
+  productNotes: optionalCleanString(500),
+  useDefaultProductNotes: z.boolean().optional().default(false),
   notes: optionalCleanString(500),
 });
 
@@ -54,6 +57,8 @@ export const updateDeliverySchema = z.object({
     .optional(),
   recipientPhone: optionalCleanString(40),
   orderCode: optionalCleanString(80),
+  isStandard: z.boolean().optional(),
+  productNotes: optionalCleanString(500),
   notes: optionalCleanString(500),
 });
 
@@ -98,6 +103,9 @@ export const importDeliveryRowSchema = z.object({
     .max(300),
   recipientPhone: optionalCleanString(40),
   orderCode: optionalCleanString(80),
+  isStandard: z.boolean().optional().default(false),
+  productNotes: optionalCleanString(500),
+  useDefaultProductNotes: z.boolean().optional().default(false),
   notes: optionalCleanString(500),
 });
 

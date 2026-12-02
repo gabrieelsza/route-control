@@ -117,6 +117,17 @@ export function DriverHomePage() {
                   {route.returnToBase ? ' • Retorno à base' : ''}
                 </p>
 
+                {route.notes && (
+                  <div className="surface-inset p-3 border-l-2 border-[var(--fg-primary)] text-sm">
+                    <span className="font-mono-tech text-[10px] text-[var(--fg-muted)] block mb-0.5">
+                      OBSERVAÇÕES DA ROTA
+                    </span>
+                    <p className="text-[var(--fg-primary)] break-words line-clamp-2">
+                      {route.notes}
+                    </p>
+                  </div>
+                )}
+
                 {/* Barra de progresso */}
                 <div className="space-y-2">
                   <div className="w-full h-[6px] rounded-[4px] bg-[var(--bg-surface-subtle)] overflow-hidden">

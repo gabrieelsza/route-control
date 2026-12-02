@@ -161,7 +161,9 @@ describe('Pacote 6 — Interface Mobile Cream do Motorista (RF-012..RF-016, RNF-
     fireEvent.click(screen.getByRole('button', { name: /iniciar rota/i }));
 
     await waitFor(() => {
-      expect(driverRoutesService.startRoute).toHaveBeenCalledWith('route-1');
+      expect(driverRoutesService.startRoute).toHaveBeenCalledWith('route-1', {
+        trackingConsent: 'GRANTED',
+      });
     });
     expect(await screen.findByText(/rota iniciada/i)).toBeInTheDocument();
   });

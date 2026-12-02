@@ -21,6 +21,7 @@ describe('Pacote 6 (Integration) — Interface Mobile do Motorista e Execução 
   });
 
   beforeEach(async () => {
+    await prisma.routeLocationPing.deleteMany();
     await prisma.deliveryStatusLog.deleteMany();
     await prisma.routeStop.deleteMany();
     await prisma.delivery.deleteMany();

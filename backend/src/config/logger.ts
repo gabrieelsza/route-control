@@ -24,6 +24,16 @@ export const LOG_REDACT_PATHS: string[] = [
   'req.body.password',
   'req.body.phone',
   'req.body.recipientPhone',
+  'lat',
+  'lng',
+  '*.lat',
+  '*.lng',
+  'req.body.lat',
+  'req.body.lng',
+  'lastLocationLat',
+  'lastLocationLng',
+  '*.lastLocationLat',
+  '*.lastLocationLng',
 ];
 
 export function createLoggerOptions(

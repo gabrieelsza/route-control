@@ -69,6 +69,7 @@ async function main(): Promise<void> {
       defaultOriginAddress: pilotOrigin,
       defaultOriginLat: pilotOriginLat,
       defaultOriginLng: pilotOriginLng,
+      defaultProductNotes: 'Malote térmico lacrado — manter na vertical',
     },
     create: {
       id: 'tenant-messias-piloto',
@@ -78,6 +79,7 @@ async function main(): Promise<void> {
       defaultOriginAddress: pilotOrigin,
       defaultOriginLat: pilotOriginLat,
       defaultOriginLng: pilotOriginLng,
+      defaultProductNotes: 'Malote térmico lacrado — manter na vertical',
     },
   });
 
@@ -153,7 +155,8 @@ async function main(): Promise<void> {
   const today = getTodayDateString();
   const yesterday = getYesterdayDateString();
 
-  // Limpa rotas/paradas/entregas legadas da empresa piloto para garantir consistência 100% Brasília/Sabin
+  // Limpa rotas/paradas/entregas/pings legados da empresa piloto para garantir consistência 100% Brasília/Sabin
+  await prisma.routeLocationPing.deleteMany({ where: { tenantId: pilotTenant.id } });
   await prisma.deliveryStatusLog.deleteMany({ where: { tenantId: pilotTenant.id } });
   await prisma.routeStop.deleteMany({ where: { tenantId: pilotTenant.id } });
   await prisma.delivery.deleteMany({ where: { tenantId: pilotTenant.id } });
@@ -172,11 +175,46 @@ async function main(): Promise<void> {
       originLat: pilotOriginLat,
       originLng: pilotOriginLng,
       returnToBase: false,
+      notes:
+        'Retirar malote extra na bancada 02 antes da saída. Priorizar entregas de Taguatinga e Águas Claras antes das 11h30.',
       estimatedDistanceMeters: 48700,
       estimatedDurationSeconds: 5520,
       baselineDistanceMeters: 57200,
       estimatedSavingsMeters: 8500,
       publishedAt: new Date(),
+    },
+  });
+
+  // 5B. Rota Em Andamento com Telemetria GPS Ativa (João Pedro — hoje, para testar "Acompanhar ao Vivo")
+  const liveStartedAt = new Date(Date.now() - 25 * 60_000);
+  const liveLastPingAt = new Date(Date.now() - 35_000);
+  const liveRoute = await prisma.route.create({
+    data: {
+      id: 'route-sabin-bsb-live',
+      tenantId: pilotTenant.id,
+      driverId: driverJoao.id,
+      title: 'Rota Expressa DF — Eixo Sul / Lago Sul (Ao Vivo)',
+      routeDate: today,
+      status: 'IN_PROGRESS',
+      originAddress: pilotOrigin,
+      originLat: pilotOriginLat,
+      originLng: pilotOriginLng,
+      returnToBase: false,
+      notes: 'Entrega expressa em unidades hospitalares — confirmar nome do recebedor.',
+      trackingConsentStatus: 'GRANTED',
+      trackingConsentUpdatedAt: liveStartedAt,
+      lastLocationLat: -15.8392,
+      lastLocationLng: -47.9295,
+      lastLocationAccuracyMeters: 11,
+      lastLocationHeading: 52,
+      lastLocationSpeedMps: 11.4,
+      lastLocationAt: liveLastPingAt,
+      estimatedDistanceMeters: 31800,
+      estimatedDurationSeconds: 3600,
+      baselineDistanceMeters: 35900,
+      estimatedSavingsMeters: 4100,
+      publishedAt: new Date(Date.now() - 40 * 60_000),
+      startedAt: liveStartedAt,
     },
   });
 
@@ -193,6 +231,7 @@ async function main(): Promise<void> {
       originLat: pilotOriginLat,
       originLng: pilotOriginLng,
       returnToBase: true,
+      notes: 'Confirmar janela de recebimento do almoxarifado SAAN (até 17h30).',
       estimatedDistanceMeters: 52400,
       estimatedDurationSeconds: 5880,
       baselineDistanceMeters: 56100,
@@ -213,6 +252,7 @@ async function main(): Promise<void> {
       originLat: pilotOriginLat,
       originLng: pilotOriginLng,
       returnToBase: false,
+      notes: 'Circuito padrão de ontem concluído com 1 ocorrência de setor fechado em Águas Claras.',
       estimatedDistanceMeters: 43200,
       estimatedDurationSeconds: 4920,
       baselineDistanceMeters: 48600,
@@ -238,7 +278,9 @@ async function main(): Promise<void> {
       lat: -15.8373,
       lng: -48.0547,
       orderCode: 'SAB-1001',
-      notes: 'Malote de insumos laboratoriais — entregar na recepção técnica.',
+      isStandard: true,
+      productNotes: 'Malote térmico lacrado — manter na vertical',
+      notes: 'Entregar na recepção técnica.',
       status: 'IN_ROUTE',
       currentRouteId: publishedRoute.id,
     },
@@ -250,6 +292,8 @@ async function main(): Promise<void> {
       lat: -15.8414,
       lng: -48.0233,
       orderCode: 'SAB-1002',
+      isStandard: true,
+      productNotes: null, // Omitido propositalmente por privacidade (RN-004)
       notes: 'Acesso pela doca lateral do shopping. Procurar supervisora Ana.',
       status: 'IN_ROUTE',
       currentRouteId: publishedRoute.id,
@@ -262,7 +306,9 @@ async function main(): Promise<void> {
       lat: -15.8067,
       lng: -47.9333,
       orderCode: 'SAB-1003',
-      notes: 'Caixa térmica lacrada — manter em temperatura ambiente controlada.',
+      isStandard: true,
+      productNotes: 'Caixa térmica lacrada — manter em temperatura ambiente controlada.',
+      notes: 'Confirmar recebimento no balcão central.',
       status: 'IN_ROUTE',
       currentRouteId: publishedRoute.id,
     },
@@ -412,9 +458,40 @@ async function main(): Promise<void> {
       lat: -15.8477,
       lng: -47.8824,
       orderCode: 'SAB-1012',
+      isStandard: false,
+      productNotes: null,
       notes: 'Unidade intra-hospitalar — entrada de fornecedores.',
       status: 'PENDING',
       currentRouteId: null,
+    },
+    // === ROTA AO VIVO (JOÃO PEDRO — EM ANDAMENTO COM GPS ATIVO) ===
+    {
+      id: 'del-sabin-live-01',
+      recipientName: 'Sabin — ParkShopping / Guará',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SAI/SO Área 6580 - Guará, Brasília - DF, 71219-900',
+      lat: -15.8336,
+      lng: -47.9554,
+      orderCode: 'SAB-LIVE-01',
+      isStandard: true,
+      productNotes: 'Malote térmico lacrado — manter na vertical',
+      notes: 'Entrega expressa concluída na triagem.',
+      status: 'COMPLETED',
+      currentRouteId: liveRoute.id,
+    },
+    {
+      id: 'del-sabin-live-02',
+      recipientName: 'Sabin — Lago Sul (Hospital Brasília)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SHIS QI 15, Conjunto G - Lago Sul, Brasília - DF, 71635-610',
+      lat: -15.8435,
+      lng: -47.8682,
+      orderCode: 'SAB-LIVE-02',
+      isStandard: true,
+      productNotes: null, // Sigilo operacional
+      notes: 'Entregar no setor de recebimento clínico.',
+      status: 'IN_ROUTE',
+      currentRouteId: liveRoute.id,
     },
   ];
 
@@ -431,6 +508,8 @@ async function main(): Promise<void> {
         lat: d.lat,
         lng: d.lng,
         orderCode: d.orderCode,
+        isStandard: 'isStandard' in d ? Boolean(d.isStandard) : false,
+        productNotes: 'productNotes' in d ? (d.productNotes ?? null) : null,
         notes: d.notes,
         status: d.status,
         currentRouteId: d.currentRouteId,
@@ -482,6 +561,74 @@ async function main(): Promise<void> {
         deliveryId: publishedStops[i],
         sequenceOrder: i + 1,
         status: 'PENDING',
+      },
+    });
+  }
+
+  // Paradas da rota ao vivo (1 concluída + 1 pendente) + trilha GPS recente
+  await prisma.routeStop.create({
+    data: {
+      id: 'stop-sabin-live-01',
+      tenantId: pilotTenant.id,
+      routeId: liveRoute.id,
+      deliveryId: 'del-sabin-live-01',
+      sequenceOrder: 1,
+      status: 'COMPLETED',
+      completedByDriverId: driverJoao.id,
+      executedAt: new Date(Date.now() - 8 * 60_000),
+      receiverName: 'Fernanda (Triagem ParkShopping)',
+      executionNotes: 'Malote entregue e conferido.',
+    },
+  });
+
+  await prisma.routeStop.create({
+    data: {
+      id: 'stop-sabin-live-02',
+      tenantId: pilotTenant.id,
+      routeId: liveRoute.id,
+      deliveryId: 'del-sabin-live-02',
+      sequenceOrder: 2,
+      status: 'PENDING',
+    },
+  });
+
+  await prisma.deliveryStatusLog.create({
+    data: {
+      id: 'log-sabin-live-01',
+      tenantId: pilotTenant.id,
+      deliveryId: 'del-sabin-live-01',
+      routeId: liveRoute.id,
+      routeStopId: 'stop-sabin-live-01',
+      changedByUserId: driverJoao.id,
+      previousStatus: 'PENDING',
+      newStatus: 'COMPLETED',
+      notes: 'Recebedor: Fernanda (Triagem ParkShopping). Malote entregue e conferido.',
+      createdAt: new Date(Date.now() - 8 * 60_000),
+    },
+  });
+
+  const liveTrailPoints = [
+    { lat: -15.885, lng: -48.042, offsetSec: 900 },
+    { lat: -15.858, lng: -48.005, offsetSec: 660 },
+    { lat: -15.834, lng: -47.956, offsetSec: 480 },
+    { lat: -15.837, lng: -47.941, offsetSec: 180 },
+    { lat: -15.8392, lng: -47.9295, offsetSec: 35 },
+  ];
+
+  for (let i = 0; i < liveTrailPoints.length; i++) {
+    const pt = liveTrailPoints[i];
+    await prisma.routeLocationPing.create({
+      data: {
+        id: `ping-sabin-live-0${i + 1}`,
+        tenantId: pilotTenant.id,
+        routeId: liveRoute.id,
+        driverId: driverJoao.id,
+        lat: pt.lat,
+        lng: pt.lng,
+        accuracyMeters: 11,
+        heading: 52,
+        speedMps: 11.4,
+        recordedAt: new Date(Date.now() - pt.offsetSec * 1000),
       },
     });
   }

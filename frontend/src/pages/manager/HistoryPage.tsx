@@ -306,6 +306,17 @@ export function HistoryPage() {
                   {formatDuration(detail.route.estimatedDurationSeconds)}
                 </span>
               </div>
+
+              {detail.route.notes && (
+                <div className="pt-2 border-t border-[var(--border-subtle)]">
+                  <span className="font-mono-tech text-[10px] text-[var(--fg-muted)] block mb-1">
+                    OBSERVAÇÕES GERAIS DA ROTA
+                  </span>
+                  <p className="text-xs text-[var(--fg-primary)] whitespace-pre-line">
+                    {detail.route.notes}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Paradas da rota */}
@@ -316,7 +327,7 @@ export function HistoryPage() {
                 {detail.stops.map((stop) => (
                   <li key={stop.id} className="surface-inset p-3.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono-tech text-[11px] text-[var(--fg-muted)] tabular-nums">
                           #{String(stop.sequenceOrder).padStart(2, '0')}
                         </span>
@@ -326,11 +337,25 @@ export function HistoryPage() {
                             ({stop.delivery.orderCode})
                           </span>
                         )}
+                        {stop.delivery.isStandard && (
+                          <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-surface)] text-[var(--fg-primary)]">
+                            PADRÃO
+                          </span>
+                        )}
                       </div>
                       <StatusBadge status={stop.status} />
                     </div>
 
                     <p className="text-xs text-[var(--fg-muted)]">{stop.delivery.addressText}</p>
+
+                    {stop.delivery.productNotes && (
+                      <p className="text-xs text-[var(--fg-primary)]">
+                        <span className="font-mono-tech text-[10px] text-[var(--fg-muted)] mr-1">
+                          PRODUTO:
+                        </span>
+                        {stop.delivery.productNotes}
+                      </p>
+                    )}
 
                     {stop.status === 'COMPLETED' && (
                       <p className="font-mono-tech text-[11px] text-[#4caf71]">

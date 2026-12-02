@@ -4,7 +4,10 @@ import type {
   DriverRouteSummary,
   FailStopPayload,
   FinishDriverRouteResponse,
+  LocationPingPayload,
   RevertStopPayload,
+  StartRoutePayload,
+  UpdateTrackingConsentPayload,
 } from '../types/api';
 import { apiRequest } from './apiClient';
 
@@ -17,10 +20,28 @@ export const driverRoutesService = {
     return apiRequest<DriverRouteDetailResponse>(`/driver/routes/${routeId}`);
   },
 
-  startRoute(routeId: string) {
+  startRoute(routeId: string, payload?: StartRoutePayload) {
     return apiRequest<DriverRouteDetailResponse>(`/driver/routes/${routeId}/start`, {
       method: 'POST',
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
     });
+  },
+
+  updateTrackingConsent(routeId: string, payload: UpdateTrackingConsentPayload) {
+    return apiRequest<DriverRouteDetailResponse>(`/driver/routes/${routeId}/tracking-consent`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  postLocation(routeId: string, payload: LocationPingPayload) {
+    return apiRequest<{ routeId: string; recordedAt: string }>(
+      `/driver/routes/${routeId}/location`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
   },
 
   completeStop(routeId: string, stopId: string, payload: CompleteStopPayload = {}) {

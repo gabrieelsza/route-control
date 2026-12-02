@@ -6,6 +6,7 @@ import {
   Flag,
   MapPinOff,
   Plus,
+  Radio,
   RotateCcw,
   Save,
   Send,
@@ -16,6 +17,7 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
+import { LiveRouteMonitorModal } from '../../components/maps/LiveRouteMonitorModal';
 import { RoutePreviewMap } from '../../components/maps/RoutePreviewMap';
 import { SortableStopList } from '../../components/maps/SortableStopList';
 import { Button } from '../../components/ui/Button';
@@ -65,13 +67,14 @@ export function RouteBuilderPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  // Estado do formulário (criação e edição de metadados em rascunho)
+  // Estado do formulário (criação e edição de metadados em rascunho / observações v1.1)
   const [title, setTitle] = useState('');
   const [routeDate, setRouteDate] = useState(getTodayDateInput());
   const [driverId, setDriverId] = useState('');
   const [originAddress, setOriginAddress] = useState('');
   const [originInitialized, setOriginInitialized] = useState(false);
   const [returnToBase, setReturnToBase] = useState(false);
+  const [routeNotes, setRouteNotes] = useState('');
 
   // Seleção de entregas no modo criação (suporta pré-seleção ao reagendar FAILED do Histórico/Painel)
   const [selectedDeliveryIds, setSelectedDeliveryIds] = useState<string[]>(() =>
@@ -94,6 +97,7 @@ export function RouteBuilderPage() {
   const [closeRouteModalOpen, setCloseRouteModalOpen] = useState(false);
   const [closeRouteNotes, setCloseRouteNotes] = useState('');
   const [removeStopTarget, setRemoveStopTarget] = useState<RouteStopDetail | null>(null);
+  const [liveMonitorOpen, setLiveMonitorOpen] = useState(false);
 
   // Consultas compartilhadas
   const { data: companyData } = useQuery({
@@ -141,6 +145,7 @@ export function RouteBuilderPage() {
       setDriverId(routeDetail.route.driverId);
       setOriginAddress(routeDetail.route.originAddress);
       setReturnToBase(routeDetail.route.returnToBase);
+      setRouteNotes(routeDetail.route.notes ?? '');
     }
   }, [isCreateMode, routeDetail]);
 
@@ -175,6 +180,7 @@ export function RouteBuilderPage() {
         deliveryIds: selectedDeliveryIds,
         originAddress: originAddress.trim() || undefined,
         returnToBase,
+        notes: routeNotes.trim() || null,
       }),
     onSuccess: (created) => {
       invalidateRouteQueries();
@@ -196,6 +202,7 @@ export function RouteBuilderPage() {
         driverId,
         originAddress: originAddress.trim(),
         returnToBase,
+        notes: routeNotes.trim() || null,
       }),
     onSuccess: (updated) => {
       queryClient.setQueryData(['route', id], updated);
@@ -206,6 +213,24 @@ export function RouteBuilderPage() {
       setFeedback({
         type: 'error',
         text: extractErrorMessage(err, 'Não foi possível salvar as alterações da rota.'),
+      });
+    },
+  });
+
+  const updateNotesMutation = useMutation({
+    mutationFn: () => routeService.updateRouteNotes(id!, routeNotes.trim() || null),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['route', id], updated);
+      invalidateRouteQueries();
+      setFeedback({
+        type: 'success',
+        text: 'Observações gerais da rota atualizadas e sincronizadas para o motorista.',
+      });
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'error',
+        text: extractErrorMessage(err, 'Não foi possível atualizar as observações da rota.'),
       });
     },
   });
@@ -522,6 +547,27 @@ export function RouteBuilderPage() {
                 </label>
               </div>
             </div>
+
+            <div>
+              <label
+                htmlFor="route-notes"
+                className="block font-mono-tech text-[11px] text-[var(--fg-muted)] mb-1.5"
+              >
+                OBSERVAÇÕES GERAIS DA ROTA (OPCIONAL)
+              </label>
+              <textarea
+                id="route-notes"
+                rows={3}
+                maxLength={1000}
+                value={routeNotes}
+                onChange={(e) => setRouteNotes(e.target.value)}
+                placeholder="Ex.: Retirar malote extra no balcão 2 antes de sair; confirmar recebimento com portaria."
+                className="w-full px-3.5 py-2.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-base sm:text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)] resize-y"
+              />
+              <p className="mt-1 text-xs text-[var(--fg-muted)]">
+                Opcional. Quando preenchidas, aparecem em destaque para o motorista no topo da rota e ficam registradas no histórico.
+              </p>
+            </div>
           </section>
 
           <section className="space-y-4">
@@ -666,6 +712,7 @@ export function RouteBuilderPage() {
 
   const isAnyMutationRunning =
     updateMetaMutation.isPending ||
+    updateNotesMutation.isPending ||
     optimizeMutation.isPending ||
     reorderMutation.isPending ||
     addStopMutation.isPending ||
@@ -746,6 +793,16 @@ export function RouteBuilderPage() {
             >
               <Send className="w-4 h-4" />
               {publishMutation.isPending ? 'Liberando...' : 'Liberar Rota'}
+            </Button>
+          )}
+
+          {isInProgress && (
+            <Button
+              size="compact"
+              onClick={() => setLiveMonitorOpen(true)}
+            >
+              <Radio className="w-4 h-4" />
+              Acompanhar ao Vivo
             </Button>
           )}
 
@@ -1071,6 +1128,52 @@ export function RouteBuilderPage() {
                 </section>
               )}
 
+              {/* Observações Gerais da Rota (editáveis em ativa; somente leitura em encerrada — RN-018) */}
+              {isActiveRoute && (
+                <section className="surface-panel p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <MonoLabel>OBSERVAÇÕES GERAIS DA ROTA</MonoLabel>
+                    <span className="font-mono-tech text-[10px] text-[var(--fg-muted)]">
+                      SINCRONIZA EM DESTAQUE AO MOTORISTA
+                    </span>
+                  </div>
+                  <textarea
+                    id="active-route-notes"
+                    aria-label="Observações gerais da rota"
+                    rows={3}
+                    maxLength={1000}
+                    value={routeNotes}
+                    onChange={(e) => setRouteNotes(e.target.value)}
+                    placeholder="Instruções operacionais ou recados urgentes para o motorista..."
+                    className="w-full px-3.5 py-2.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-base sm:text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)] resize-y"
+                  />
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="compact"
+                      disabled={isAnyMutationRunning}
+                      onClick={() => {
+                        setFeedback(null);
+                        updateNotesMutation.mutate();
+                      }}
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      {updateNotesMutation.isPending ? 'Salvando...' : 'Salvar Observações'}
+                    </Button>
+                  </div>
+                </section>
+              )}
+
+              {isClosed && route.notes && (
+                <section className="surface-panel p-5 space-y-2">
+                  <MonoLabel>OBSERVAÇÕES GERAIS DA ROTA (SOMENTE LEITURA)</MonoLabel>
+                  <p className="text-sm text-[var(--fg-primary)] whitespace-pre-line break-words">
+                    {route.notes}
+                  </p>
+                </section>
+              )}
+
               {/* Configurações editáveis enquanto DRAFT */}
               {isDraft && (
                 <section className="surface-panel p-5 space-y-4">
@@ -1141,6 +1244,24 @@ export function RouteBuilderPage() {
                           <span className="font-mono-tech text-[11px]">RETORNO À BASE</span>
                         </label>
                       </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="edit-route-notes"
+                        className="block font-mono-tech text-[11px] text-[var(--fg-muted)] mb-1.5"
+                      >
+                        OBSERVAÇÕES GERAIS DA ROTA (OPCIONAL)
+                      </label>
+                      <textarea
+                        id="edit-route-notes"
+                        rows={3}
+                        maxLength={1000}
+                        value={routeNotes}
+                        onChange={(e) => setRouteNotes(e.target.value)}
+                        placeholder="Ex.: Conferir lacre dos malotes na saída..."
+                        className="w-full px-3.5 py-2.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-base sm:text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)] resize-y"
+                      />
                     </div>
 
                     <div className="flex justify-end">
@@ -1463,6 +1584,11 @@ export function RouteBuilderPage() {
           </div>
         </form>
       </Modal>
+      {/* Modal: Acompanhamento em Tempo Real via WebSocket (RF-019 / ADR-008) */}
+      <LiveRouteMonitorModal
+        routeId={liveMonitorOpen && route ? route.id : null}
+        onClose={() => setLiveMonitorOpen(false)}
+      />
     </AppShell>
   );
 }

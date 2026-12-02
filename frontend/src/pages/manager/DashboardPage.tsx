@@ -8,12 +8,14 @@ import {
   Clock,
   Eye,
   Plus,
+  Radio,
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
+import { LiveRouteMonitorModal } from '../../components/maps/LiveRouteMonitorModal';
 import { Button } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/ErrorDisplay';
 import { LoadingState } from '../../components/ui/LoadingScreen';
@@ -40,6 +42,7 @@ export function DashboardPage() {
   const [selectedDate, setSelectedDate] = useState(getTodayDateInput());
   const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null);
   const [inspectRouteId, setInspectRouteId] = useState<string | null>(null);
+  const [liveRouteId, setLiveRouteId] = useState<string | null>(null);
 
   const { connectionState, lastEventAt, reconnect } = useLiveEventsStatus();
 
@@ -230,6 +233,45 @@ export function DashboardPage() {
                 </p>
               </div>
             </div>
+
+            {/* Alertas operacionais automáticos (inatividade GPS > 5 min e ocorrências — RF-019) */}
+            {dashboard.alerts && dashboard.alerts.length > 0 && (
+              <div
+                aria-label="Alertas operacionais"
+                className="surface-panel p-4 space-y-2.5"
+              >
+                <MonoLabel dotColor="red">
+                  {`ALERTAS OPERACIONAIS (${dashboard.alerts.length})`}
+                </MonoLabel>
+                <div className="space-y-2">
+                  {dashboard.alerts.slice(0, 5).map((alert) => (
+                    <div
+                      key={alert.id}
+                      className={`p-3 rounded-[6px] flex flex-wrap items-center justify-between gap-3 text-xs ${
+                        alert.severity === 'warning'
+                          ? 'bg-[#c98a1a]/14'
+                          : 'bg-[#ff0000]/12'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[var(--fg-primary)]">{alert.title}</p>
+                        {alert.detail && (
+                          <p className="text-[var(--fg-muted)] mt-0.5">{alert.detail}</p>
+                        )}
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="compact"
+                        onClick={() => setLiveRouteId(alert.routeId)}
+                      >
+                        <Radio className="w-3.5 h-3.5" />
+                        Acompanhar ao Vivo
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Resumo por Motorista (RF-017) */}
@@ -331,7 +373,16 @@ export function DashboardPage() {
                                       </p>
                                     </div>
 
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {routeRef.status === 'IN_PROGRESS' && (
+                                        <Button
+                                          size="compact"
+                                          onClick={() => setLiveRouteId(routeRef.id)}
+                                        >
+                                          <Radio className="w-3.5 h-3.5" />
+                                          Ao Vivo
+                                        </Button>
+                                      )}
                                       <Button
                                         variant="outline"
                                         size="compact"
@@ -427,6 +478,26 @@ export function DashboardPage() {
                       <div className="flex flex-wrap items-center gap-2.5">
                         <h3 className="text-base font-bold">{route.title}</h3>
                         <StatusBadge status={route.status} />
+                        {route.status === 'IN_PROGRESS' && route.tracking && (
+                          <span
+                            className={`font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] inline-flex items-center gap-1 ${
+                              route.tracking.isInactiveAlert
+                                ? 'bg-[#ff0000]/14 text-[#ff3b30]'
+                                : route.tracking.signalState === 'ONLINE'
+                                  ? 'bg-[#2f7d4c]/14 text-[#4caf71]'
+                                  : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]'
+                            }`}
+                          >
+                            <Radio className="w-3 h-3" />
+                            {route.tracking.isInactiveAlert
+                              ? `INATIVO (${route.tracking.inactiveMinutes ?? 5} MIN)`
+                              : route.tracking.signalState === 'ONLINE'
+                                ? 'GPS ONLINE'
+                                : route.tracking.signalState === 'NO_CONSENT'
+                                  ? 'SEM GPS'
+                                  : 'AGUARDANDO GPS'}
+                          </span>
+                        )}
                         {route.counts.failed > 0 && (
                           <span className="font-mono-tech text-[11px] px-2 py-0.5 rounded-[4px] bg-[#ff0000]/12 text-[#ff3b30] inline-flex items-center gap-1">
                             <AlertTriangle className="w-3.5 h-3.5" />
@@ -462,6 +533,15 @@ export function DashboardPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {route.status === 'IN_PROGRESS' && (
+                        <Button
+                          size="compact"
+                          onClick={() => setLiveRouteId(route.id)}
+                        >
+                          <Radio className="w-3.5 h-3.5" />
+                          Acompanhar ao Vivo
+                        </Button>
+                      )}
                       <Button
                         variant="outline"
                         size="compact"
@@ -652,6 +732,8 @@ export function DashboardPage() {
           </div>
         )}
       </Modal>
+      {/* Modal de Acompanhamento em Tempo Real via WebSocket (RF-019 / ADR-008) */}
+      <LiveRouteMonitorModal routeId={liveRouteId} onClose={() => setLiveRouteId(null)} />
     </AppShell>
   );
 }

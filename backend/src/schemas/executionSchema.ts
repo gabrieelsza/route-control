@@ -99,6 +99,14 @@ export const revertStopSchema = z
     }
   });
 
+export const startRouteSchema = z
+  .object({
+    trackingConsent: z.enum(['GRANTED', 'DENIED']).optional(),
+  })
+  .optional()
+  .default({});
+
+export type StartRouteInput = z.infer<typeof startRouteSchema>;
 export type CompleteStopInput = z.infer<typeof completeStopSchema>;
 export type FailStopInput = z.infer<typeof failStopSchema>;
 export type RevertStopInput = z.infer<typeof revertStopSchema>;

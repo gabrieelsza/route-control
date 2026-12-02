@@ -18,6 +18,7 @@ export interface UpdateTenantData {
   defaultOriginAddress?: string | null;
   defaultOriginLat?: number | null;
   defaultOriginLng?: number | null;
+  defaultProductNotes?: string | null;
 }
 
 export const tenantRepository = {

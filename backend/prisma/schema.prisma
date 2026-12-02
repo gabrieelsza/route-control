@@ -15,6 +15,7 @@ model Tenant {
   defaultOriginAddress String?
   defaultOriginLat     Float?
   defaultOriginLng     Float?
+  defaultProductNotes  String?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
 
@@ -22,6 +23,7 @@ model Tenant {
   deliveries           Delivery[]
   routes               Route[]
   routeStops           RouteStop[]
+  routeLocationPings   RouteLocationPing[]
   deliveryStatusLogs   DeliveryStatusLog[]
 
   @@map("tenants")
@@ -43,6 +45,7 @@ model User {
   tenant             Tenant?             @relation(fields: [tenantId], references: [id])
   assignedRoutes     Route[]             @relation("RouteDriver")
   completedStops     RouteStop[]         @relation("StopCompletedBy")
+  locationPings      RouteLocationPing[] @relation("DriverLocationPings")
   deliveryStatusLogs DeliveryStatusLog[] @relation("StatusLogActor")
 
   @@index([tenantId, role, active])
@@ -59,6 +62,8 @@ model Delivery {
   lat               Float?
   lng               Float?
   orderCode         String?
+  isStandard        Boolean             @default(false)
+  productNotes      String?
   notes             String?
   status            String              @default("PENDING") // PENDING | IN_ROUTE | COMPLETED | FAILED | CANCELLED
   currentRouteId    String?
@@ -86,26 +91,57 @@ model Route {
   originAddress            String
   originLat                Float?
   originLng                Float?
-  returnToBase             Boolean             @default(false)
-  estimatedDistanceMeters  Int?
-  estimatedDurationSeconds Int?
-  baselineDistanceMeters   Int?
-  estimatedSavingsMeters   Int?
-  publishedAt              DateTime?
-  startedAt                DateTime?
-  completedAt              DateTime?
-  createdAt                DateTime            @default(now())
-  updatedAt                DateTime            @updatedAt
+  returnToBase               Boolean             @default(false)
+  notes                      String?
+  trackingConsentStatus      String              @default("NOT_ASKED") // NOT_ASKED | GRANTED | DENIED | REVOKED
+  trackingConsentUpdatedAt   DateTime?
+  lastLocationLat            Float?
+  lastLocationLng            Float?
+  lastLocationAccuracyMeters Float?
+  lastLocationHeading        Float?
+  lastLocationSpeedMps       Float?
+  lastLocationAt             DateTime?
+  estimatedDistanceMeters    Int?
+  estimatedDurationSeconds   Int?
+  baselineDistanceMeters     Int?
+  estimatedSavingsMeters     Int?
+  publishedAt                DateTime?
+  startedAt                  DateTime?
+  completedAt                DateTime?
+  createdAt                  DateTime            @default(now())
+  updatedAt                  DateTime            @updatedAt
 
   tenant            Tenant              @relation(fields: [tenantId], references: [id])
   driver            User                @relation("RouteDriver", fields: [driverId], references: [id])
   currentDeliveries Delivery[]          @relation("CurrentRouteDeliveries")
   stops             RouteStop[]
+  locationPings     RouteLocationPing[]
   statusLogs        DeliveryStatusLog[]
 
   @@index([tenantId, routeDate, status])
   @@index([tenantId, driverId, status])
   @@map("routes")
+}
+
+model RouteLocationPing {
+  id             String   @id @default(cuid())
+  tenantId       String
+  routeId        String
+  driverId       String
+  lat            Float
+  lng            Float
+  accuracyMeters Float?
+  heading        Float?
+  speedMps       Float?
+  recordedAt     DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  route  Route  @relation(fields: [routeId], references: [id])
+  driver User   @relation("DriverLocationPings", fields: [driverId], references: [id])
+
+  @@index([tenantId, routeId, recordedAt])
+  @@index([tenantId, driverId, recordedAt])
+  @@map("route_location_pings")
 }
 
 model RouteStop {

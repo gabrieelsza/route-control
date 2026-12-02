@@ -118,6 +118,11 @@ function SortableStopRow({
                 {stop.delivery.orderCode}
               </span>
             )}
+            {stop.delivery.isStandard && (
+              <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-primary)]">
+                PADRÃO
+              </span>
+            )}
             {isLocked && (
               <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[#2f7d4c]/14 text-[#4caf71]">
                 TRAVADA
@@ -132,6 +137,14 @@ function SortableStopRow({
             )}
           </div>
           <p className="mt-1 text-xs text-[var(--fg-muted)]">{stop.delivery.addressText}</p>
+          {stop.delivery.productNotes && (
+            <p className="mt-1 text-[11px] text-[var(--fg-primary)]">
+              <span className="font-mono-tech text-[10px] text-[var(--fg-muted)] mr-1">
+                PRODUTO:
+              </span>
+              {stop.delivery.productNotes}
+            </p>
+          )}
           {(stop.delivery.recipientPhone || stop.delivery.notes) && (
             <p className="mt-1 text-[11px] text-[var(--fg-muted)]">
               {[stop.delivery.recipientPhone, stop.delivery.notes].filter(Boolean).join(' · ')}

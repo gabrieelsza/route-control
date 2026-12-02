@@ -24,6 +24,8 @@ export interface SseEventPayloadMap {
       | 'STOP_REMOVED'
       | 'STOPS_REORDERED'
       | 'DRIVER_CHANGED'
+      | 'NOTES_UPDATED'
+      | 'TRACKING_CONSENT_UPDATED'
       | 'UNPUBLISHED'
       | 'CANCELLED';
     timestamp: string;
@@ -32,6 +34,7 @@ export interface SseEventPayloadMap {
     routeId: string;
     driverId: string;
     startedAt: string;
+    trackingConsentStatus?: string;
   };
   'stop.updated': {
     routeId: string;

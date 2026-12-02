@@ -58,7 +58,7 @@ export const routeRepository = {
         },
         stops: {
           where: { status: { not: 'REMOVED' } },
-          select: { status: true },
+          select: { status: true, executedAt: true },
         },
       },
     });
@@ -111,7 +111,7 @@ export const routeRepository = {
         },
         stops: {
           where: { status: { not: 'REMOVED' } },
-          select: { status: true },
+          select: { status: true, executedAt: true },
         },
       },
     });

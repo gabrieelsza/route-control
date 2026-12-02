@@ -6,26 +6,30 @@ Construída seguindo rigorosamente **Spec Driven Development (SDD)** — consult
 
 ---
 
-## Principais Capacidades Entregues (MVP — 8/8 Pacotes)
+## Principais Capacidades Entregues (MVP v1.1 — 11/11 Pacotes)
 
 - **Multi-tenant & RBAC (`RF-001`, `RF-002`, `RN-001`..`RN-003`):**
-  - Isolamento estrito por `tenantId` em todas as camadas (`authGuard`, `tenantGuard` e repositórios).
+  - Isolamento estrito por `tenantId` em todas as camadas (`authGuard`, `tenantGuard`, repositórios, SSE e WebSocket).
   - Perfis: `SUPER_ADMIN` (gestão de empresas clientes), `MANAGER` (gestor da empresa) e `DRIVER` (motorista).
   - Autenticação via JWT em cookie `HttpOnly` (`SameSite=Lax`), URL neutra `/app` com carregamento sob demanda por perfil (`React.lazy`) e proteção contra força bruta no login.
-- **Cadastro & Importação de Entregas (`RF-005`..`RF-007`, `RN-004`, `RN-005`):**
-  - Cadastro manual e importação em lote CSV/XLSX em 2 etapas obrigatórias (pré-validação individual sem escrita + correção inline + confirmação atômica).
+- **Cadastro & Importação de Entregas com Privacidade de Produto (`RF-003`, `RF-005`..`RF-007`, `RN-004`, `RN-005`):**
+  - Cadastro manual e importação em lote CSV/XLSX em 2 etapas obrigatórias (pré-validação individual sem escrita + correção inline + confirmação atômica), com colunas opcionais `entrega_padrao` e `observacoes_produto` (retrocompatível).
+  - Suporte a *Entrega Padrão* (com observação padrão de produto opcional configurável na empresa) preservando liberdade total de omissão/sigilo sobre o conteúdo entregue.
   - Provedor pluggable de geocodificação (ViaCEP + OSM/Nominatim/Photon no MVP ou Google Maps via `.env`) com `geocode_cache` persistente e zero PII.
-- **Planejamento, Otimização e Gestão de Imprevistos (`RF-008`..`RF-011`, `RN-006`..`RN-011`, `RN-016`):**
+- **Planejamento, Otimização, Observações de Rota e Gestão de Imprevistos (`RF-008`..`RF-011`, `RN-006`..`RN-011`, `RN-016`, `RN-018`):**
   - Otimização de paradas com provedor pluggable (OSRM/ORS/Google) + fallback heurístico local **Nearest Neighbor + 2-opt** (`< 100 ms`).
-  - Visualização em mapa **Leaflet** (Carto Dark) e ajuste manual via `@dnd-kit` + botões `↑/↓`.
+  - Visualização em mapa **Leaflet** (OpenStreetMap dark) e ajuste manual via `@dnd-kit` + botões `↑/↓`.
+  - Observações gerais da rota (`routes.notes`) editáveis em rascunho ou rota ativa (`PATCH /api/routes/:id/notes` com SSE `NOTES_UPDATED`), exibidas em destaque ao motorista e travadas no histórico após encerramento.
   - Gestão de imprevistos em rotas ativas: inclusão urgente, remoção auditada, troca de motorista preservando `completedByDriverId` e encerramento manual devolvendo pendentes ao pool.
-- **Interface Mobile do Motorista (`RF-012`..`RF-016`, `RN-012`..`RN-016`, `RNF-005`):**
+- **Interface Mobile do Motorista (`RF-012`..`RF-016`, `RN-012`..`RN-017`, `RNF-005`):**
   - Tema **Cream (`#f9f4eb` / `#010101`)** de alto contraste sob sol, alvos táteis de `50px`, zero rolagem horizontal.
+  - Consentimento explícito para compartilhamento periódico de localização GPS (~15s via WebSocket com fallback REST), ativo exclusivamente durante rotas `Em Andamento` e interrompido automaticamente ao finalizar/revogar.
   - Deep Links gratuitos do Google Maps (parada individual e rota completa fatiada automaticamente em blocos de até 9 paradas) + cópia em 1 toque.
   - Execução fora de ordem, 5 motivos padronizados de ocorrência (`OTHER` com observação obrigatória), nova tentativa em rota ativa e reversão auditada em `delivery_status_logs`.
-- **Painel do Dia em Tempo Real e Histórico (`RF-017`, `RF-018`, `RNF-003`, `RNF-004`):**
-  - Atualização instantânea via **SSE** (`GET /api/events/stream`) escopado por `tenantId`/`driverId` + TanStack Query.
-  - Painel consolidado por motorista com drill-down de paradas e histórico com filtros por período/motorista (incluindo inativos) e reagendamento em 1 clique de entregas `FAILED`.
+- **Painel do Dia em Tempo Real, Acompanhamento ao Vivo (WebSocket) e Histórico (`RF-017`..`RF-019`, `RN-017`, `RNF-002`..`RNF-004`):**
+  - Atualização instantânea via **SSE** (`GET /api/events/stream`) + **WebSocket dedicado** (`WS /api/ws/tracking` via `@fastify/websocket`, zero Redis/Docker) com fallback REST/polling e circuit breaker (`DEC-021`).
+  - Modal sob demanda **"Acompanhar ao Vivo"** exibindo posição GPS pulsante do motorista, trilha recente (até 100 pontos/rota), status de sinal (`ONLINE`/`STALE`/`NO_SIGNAL`/`NO_CONSENT`), feed cronológico e alertas automáticos de inatividade (> 5 min).
+  - Painel consolidado por motorista com drill-down de paradas e histórico com filtros por período/motorista (incluindo inativos), observações da rota e reagendamento em 1 clique de entregas `FAILED`.
 
 ---
 
@@ -103,8 +107,10 @@ npm run build       # Build de produção Vite (sem sourcemaps, chunks hasheados
   - `FRONTEND_URL`: origem permitida no CORS e SSE (ex.: `https://app.suaempresa.com.br`).
   - `GEOCODING_PROVIDER`: `osm` (padrão gratuito), `google` (requer `GOOGLE_MAPS_API_KEY`) ou `mock`.
   - `ROUTING_PROVIDER`: `osrm` (padrão gratuito), `ors` (requer `ORS_API_KEY`), `google` (requer `GOOGLE_MAPS_API_KEY`) ou `local` (heurística 2-opt offline).
+  - `TRACKING_INACTIVITY_THRESHOLD_MINUTES`: tempo em minutos sem atualização GPS ou de parada para disparar alerta de inatividade em rotas ativas (padrão `5`).
 - **Frontend (`frontend/.env.example`):**
   - `VITE_API_URL`: URL base da API (ex.: `http://localhost:3333/api`).
+  - `VITE_WS_URL` *(opcional)*: sobrescreve a URL WebSocket derivada automaticamente de `VITE_API_URL` (`ws(s)://<host>/api/ws/tracking`).
 
 ---
 

@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import Papa from 'papaparse';
 import { geocodingService } from '../providers/geocoding/geocodingService.js';
 import { deliveryRepository } from '../repositories/deliveryRepository.js';
+import { tenantRepository } from '../repositories/tenantRepository.js';
 import type { ImportDeliveryRowInput } from '../schemas/deliverySchema.js';
 import { AppError } from '../utils/errors.js';
 import { normalizeAddress, normalizeText } from '../utils/normalizeAddress.js';
@@ -14,6 +15,8 @@ type CanonicalColumn =
   | 'recipientName'
   | 'recipientPhone'
   | 'orderCode'
+  | 'isStandard'
+  | 'productNotes'
   | 'notes';
 
 const COLUMN_ALIASES: Record<CanonicalColumn, string[]> = {
@@ -57,9 +60,31 @@ const COLUMN_ALIASES: Record<CanonicalColumn, string[]> = {
     'order',
     'ordercode',
   ],
+  isStandard: [
+    'entrega padrao',
+    'entrega_padrao',
+    'padrao',
+    'standard',
+    'isstandard',
+    'is_standard',
+  ],
+  productNotes: [
+    'observacoes produto',
+    'observacoes_produto',
+    'observacao produto',
+    'observacao_produto',
+    'observacoes do produto',
+    'obs produto',
+    'obs_produto',
+    'produto',
+    'productnotes',
+    'product_notes',
+  ],
   notes: [
     'observacoes',
     'observacao',
+    'observacoes gerais',
+    'observacoes_gerais',
     'obs',
     'notas',
     'instrucoes',
@@ -68,12 +93,19 @@ const COLUMN_ALIASES: Record<CanonicalColumn, string[]> = {
   ],
 };
 
+function parseBooleanCell(raw: string): boolean {
+  const cleaned = normalizeText(raw).trim();
+  return ['sim', 's', 'yes', 'y', 'true', '1', 'x', 'padrao'].includes(cleaned);
+}
+
 interface ParsedRawRow {
   rowNumber: number;
   recipientName: string;
   addressText: string;
   recipientPhone: string | null;
   orderCode: string | null;
+  isStandard: boolean;
+  productNotes: string | null;
   notes: string | null;
 }
 
@@ -86,6 +118,8 @@ export interface ValidatedImportRow {
     addressText: string;
     recipientPhone: string | null;
     orderCode: string | null;
+    isStandard: boolean;
+    productNotes: string | null;
     notes: string | null;
   };
   geocode: {
@@ -182,6 +216,8 @@ function extractRowsFromMatrix(matrix: string[][]): ParsedRawRow[] {
       recipientName: '',
       recipientPhone: '',
       orderCode: '',
+      isStandard: '',
+      productNotes: '',
       notes: '',
     };
 
@@ -195,6 +231,8 @@ function extractRowsFromMatrix(matrix: string[][]): ParsedRawRow[] {
       addressText: record.addressText,
       recipientPhone: record.recipientPhone || null,
       orderCode: record.orderCode || null,
+      isStandard: parseBooleanCell(record.isStandard),
+      productNotes: record.productNotes || null,
       notes: record.notes || null,
     };
   });
@@ -301,6 +339,8 @@ async function validateSingleRow(row: ParsedRawRow): Promise<ValidatedImportRow>
       addressText: row.addressText.trim(),
       recipientPhone: row.recipientPhone ? row.recipientPhone.trim() : null,
       orderCode: row.orderCode ? row.orderCode.trim() : null,
+      isStandard: Boolean(row.isStandard),
+      productNotes: row.productNotes ? row.productNotes.trim() : null,
       notes: row.notes ? row.notes.trim() : null,
     },
     geocode: geocodeResult,
@@ -310,9 +350,9 @@ async function validateSingleRow(row: ParsedRawRow): Promise<ValidatedImportRow>
 export const importService = {
   getTemplateCsv(): string {
     const lines = [
-      'endereco,destinatario,telefone,pedido,observacoes',
-      '"Rua Augusta, 1500 - Consolação, São Paulo - SP","Padaria Central","(11) 99999-1111","PED-2001","Entregar na porta lateral"',
-      '"Av. Brigadeiro Faria Lima, 2100 - Pinheiros, São Paulo - SP","Clínica Horizonte","(11) 98888-2222","PED-2002","Recepção térreo"',
+      'endereco,destinatario,telefone,pedido,entrega_padrao,observacoes_produto,observacoes',
+      '"Rua Augusta, 1500 - Consolação, São Paulo - SP","Padaria Central","(11) 99999-1111","PED-2001","sim","Caixa térmica lacrada","Entregar na porta lateral"',
+      '"Av. Brigadeiro Faria Lima, 2100 - Pinheiros, São Paulo - SP","Clínica Horizonte","(11) 98888-2222","PED-2002","nao","","Recepção térreo"',
     ];
     return `\uFEFF${lines.join('\r\n')}\r\n`;
   },
@@ -350,14 +390,30 @@ export const importService = {
   async confirmImport(tenantId: string, rows: ImportDeliveryRowInput[]) {
     const validatedRows: ValidatedImportRow[] = [];
 
+    const needsTenantDefault = rows.some(
+      (r) => r.isStandard && r.useDefaultProductNotes && r.productNotes === undefined
+    );
+    const tenantDefaultProductNotes = needsTenantDefault
+      ? (await tenantRepository.findById(tenantId))?.defaultProductNotes?.trim() || null
+      : null;
+
     for (let i = 0; i < rows.length; i++) {
       const input = rows[i];
+      const resolvedProductNotes =
+        input.productNotes !== undefined
+          ? input.productNotes
+          : input.isStandard && input.useDefaultProductNotes
+            ? tenantDefaultProductNotes
+            : null;
+
       const validated = await validateSingleRow({
         rowNumber: input.rowNumber ?? i + 2,
         recipientName: input.recipientName,
         addressText: input.addressText,
         recipientPhone: input.recipientPhone ?? null,
         orderCode: input.orderCode ?? null,
+        isStandard: Boolean(input.isStandard),
+        productNotes: resolvedProductNotes,
         notes: input.notes ?? null,
       });
       validatedRows.push(validated);
@@ -384,6 +440,8 @@ export const importService = {
       lat: row.geocode?.lat ?? null,
       lng: row.geocode?.lng ?? null,
       orderCode: row.data.orderCode,
+      isStandard: row.data.isStandard,
+      productNotes: row.data.productNotes,
       notes: row.data.notes,
     }));
 

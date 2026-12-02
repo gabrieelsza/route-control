@@ -10,6 +10,19 @@ const optionalTrimmedString = (max: number) =>
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined));
 
+const nullableTrimmedString = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Máximo de ${max} caracteres.`)
+    .nullable()
+    .optional()
+    .transform((v) => {
+      if (v === undefined) return undefined;
+      if (v === null || v === '') return null;
+      return v;
+    });
+
 export const listRoutesQuerySchema = z.object({
   date: z
     .string()
@@ -44,6 +57,7 @@ export const createRouteSchema = z.object({
     .transform((ids) => Array.from(new Set(ids))),
   originAddress: optionalTrimmedString(300),
   returnToBase: z.boolean().optional().default(false),
+  notes: nullableTrimmedString(1000),
 });
 
 export const updateRouteSchema = z
@@ -67,10 +81,20 @@ export const updateRouteSchema = z
       .max(300)
       .optional(),
     returnToBase: z.boolean().optional(),
+    notes: nullableTrimmedString(1000),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Informe ao menos um campo para atualizar.',
   });
+
+export const updateRouteNotesSchema = z.object({
+  notes: z
+    .string()
+    .trim()
+    .max(1000, 'As observações gerais da rota devem ter no máximo 1000 caracteres.')
+    .nullable()
+    .transform((v) => (v === null || v === '' ? null : v)),
+});
 
 export const addRouteStopSchema = z.object({
   deliveryId: z
@@ -102,6 +126,7 @@ export const closeRouteSchema = z
 export type ListRoutesQuery = z.infer<typeof listRoutesQuerySchema>;
 export type CreateRouteInput = z.infer<typeof createRouteSchema>;
 export type UpdateRouteInput = z.infer<typeof updateRouteSchema>;
+export type UpdateRouteNotesInput = z.infer<typeof updateRouteNotesSchema>;
 export type AddRouteStopInput = z.infer<typeof addRouteStopSchema>;
 export type ReorderRouteStopsInput = z.infer<typeof reorderRouteStopsSchema>;
 export type ChangeRouteDriverInput = z.infer<typeof changeRouteDriverSchema>;

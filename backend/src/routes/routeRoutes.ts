@@ -10,10 +10,20 @@ export async function routeRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/routes', { preHandler }, routeController.listRoutes);
   app.post('/api/routes', { preHandler }, routeController.createRoute);
   app.get<{ Params: { id: string } }>('/api/routes/:id', { preHandler }, routeController.getRoute);
+  app.get<{ Params: { id: string } }>(
+    '/api/routes/:id/live',
+    { preHandler },
+    routeController.getRouteLive
+  );
   app.patch<{ Params: { id: string } }>(
     '/api/routes/:id',
     { preHandler },
     routeController.updateRoute
+  );
+  app.patch<{ Params: { id: string } }>(
+    '/api/routes/:id/notes',
+    { preHandler },
+    routeController.updateRouteNotes
   );
 
   app.post<{ Params: { id: string } }>(

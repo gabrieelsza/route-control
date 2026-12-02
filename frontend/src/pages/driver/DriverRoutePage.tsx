@@ -9,6 +9,7 @@ import {
   Navigation,
   Phone,
   Play,
+  Radio,
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ import { ErrorState } from '../../components/ui/ErrorDisplay';
 import { LoadingState } from '../../components/ui/LoadingScreen';
 import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
+import { useDriverLocationTracker } from '../../hooks/useDriverLocationTracker';
 import { ApiClientError } from '../../services/apiClient';
 import { isConnectionPaused, resetConnectionState } from '../../services/connectionState';
 import { driverRoutesService } from '../../services/driverRoutesService';
@@ -91,6 +93,7 @@ export function DriverRoutePage() {
   } | null>(null);
   const [copiedStopId, setCopiedStopId] = useState<string | null>(null);
   const [finishedSnapshot, setFinishedSnapshot] = useState<FinishDriverRouteResponse | null>(null);
+  const [shareGpsOnStart, setShareGpsOnStart] = useState(true);
 
   const queryKey = ['driver', 'route', routeId];
 
@@ -106,20 +109,54 @@ export function DriverRoutePage() {
 
   const activeData: DriverRouteDetailResponse | undefined = finishedSnapshot ?? data;
 
+  const tracker = useDriverLocationTracker({
+    routeId,
+    isRouteInProgress: activeData?.route.status === 'IN_PROGRESS',
+    consentStatus: activeData?.route.trackingConsentStatus,
+  });
+
   const startMutation = useMutation({
-    mutationFn: () => driverRoutesService.startRoute(routeId!),
+    mutationFn: () =>
+      driverRoutesService.startRoute(routeId!, {
+        trackingConsent: shareGpsOnStart ? 'GRANTED' : 'DENIED',
+      }),
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKey, updated);
       void queryClient.invalidateQueries({ queryKey: ['driver', 'routes'] });
       setPageBanner({
         type: 'success',
-        message: 'Rota iniciada. Você já pode confirmar ou registrar ocorrências nas paradas.',
+        message:
+          updated.route.trackingConsentStatus === 'GRANTED'
+            ? 'Rota iniciada com compartilhamento de localização ativo. Você já pode confirmar entregas.'
+            : 'Rota iniciada sem compartilhamento de localização. Você já pode confirmar entregas.',
       });
     },
     onError: (err) => {
       setPageBanner({
         type: 'error',
         message: getErrorMessage(err, 'Não foi possível iniciar a rota.'),
+      });
+    },
+  });
+
+  const consentMutation = useMutation({
+    mutationFn: (status: 'GRANTED' | 'REVOKED') =>
+      driverRoutesService.updateTrackingConsent(routeId!, { status }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKey, updated);
+      void queryClient.invalidateQueries({ queryKey: ['driver', 'routes'] });
+      setPageBanner({
+        type: 'success',
+        message:
+          updated.route.trackingConsentStatus === 'GRANTED'
+            ? 'Compartilhamento de localização GPS ativado para esta rota.'
+            : 'Compartilhamento de localização GPS pausado. Sua rota continua normalmente.',
+      });
+    },
+    onError: (err) => {
+      setPageBanner({
+        type: 'error',
+        message: getErrorMessage(err, 'Não foi possível atualizar o compartilhamento de localização.'),
       });
     },
   });
@@ -156,6 +193,7 @@ export function DriverRoutePage() {
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKey, updated);
       void queryClient.invalidateQueries({ queryKey: ['driver', 'routes'] });
+      tracker.triggerImmediatePing();
       setSheetStop(null);
       setSheetMode(null);
       setPageBanner({
@@ -474,6 +512,21 @@ export function DriverRoutePage() {
         </div>
       </section>
 
+      {/* Observações Gerais da Rota em destaque (RF-012 / RN-018) */}
+      {route!.notes && (
+        <section
+          aria-label="Observações gerais da rota"
+          className="mt-4 surface-card p-4 border-l-4 border-[var(--fg-primary)] space-y-1.5"
+        >
+          <MonoLabel dotColor="amber" className="text-[12px]">
+            OBSERVAÇÕES GERAIS DA ROTA
+          </MonoLabel>
+          <p className="text-sm leading-relaxed text-[var(--fg-primary)] whitespace-pre-line break-words">
+            {route!.notes}
+          </p>
+        </section>
+      )}
+
       {/* Feedback banner */}
       {pageBanner && (
         <div
@@ -502,15 +555,34 @@ export function DriverRoutePage() {
         </div>
       )}
 
-      {/* Ação principal de ciclo de vida: INICIAR ROTA (RF-013) */}
+      {/* Ação principal de ciclo de vida: INICIAR ROTA (RF-013 / RN-017) */}
       {isPublished && (
-        <section className="mt-4 surface-card p-5 space-y-3">
+        <section className="mt-4 surface-card p-5 space-y-3.5">
           <MonoLabel dotColor="amber" className="text-[12px]">
             PRONTO PARA SAIR
           </MonoLabel>
           <p className="text-sm text-[var(--fg-muted)]">
             Confira a sequência abaixo e toque em Iniciar Rota para registrar o horário de saída e habilitar a confirmação das entregas.
           </p>
+
+          <label className="surface-inset p-3.5 flex items-start gap-3 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={shareGpsOnStart}
+              onChange={(e) => setShareGpsOnStart(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[#010101]"
+            />
+            <span className="text-xs leading-relaxed">
+              <strong className="block text-[var(--fg-primary)]">
+                Compartilhar minha localização GPS com o gestor durante esta rota
+              </strong>
+              <span className="text-[var(--fg-muted)]">
+                Opcional. Fica ativo somente enquanto esta rota estiver Em Andamento e é encerrado
+                automaticamente ao finalizar. Você pode pausar a qualquer momento.
+              </span>
+            </span>
+          </label>
+
           <Button
             variant="primary"
             className="w-full"
@@ -523,6 +595,57 @@ export function DriverRoutePage() {
             <Play className="w-4 h-4" />
             {startMutation.isPending ? 'INICIANDO ROTA...' : 'INICIAR ROTA'}
           </Button>
+        </section>
+      )}
+
+      {/* Controle explícito de compartilhamento GPS em rota ativa (RF-013 / RN-017) */}
+      {isInProgress && (
+        <section className="mt-4 surface-card p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <MonoLabel
+                dotColor={route!.trackingConsentStatus === 'GRANTED' ? 'green' : 'none'}
+                className="text-[11px]"
+              >
+                {route!.trackingConsentStatus === 'GRANTED'
+                  ? 'LOCALIZAÇÃO GPS ATIVA'
+                  : 'LOCALIZAÇÃO GPS DESATIVADA'}
+              </MonoLabel>
+              <p className="mt-1 text-xs text-[var(--fg-muted)]">
+                {route!.trackingConsentStatus === 'GRANTED'
+                  ? tracker.lastSentAt
+                    ? `Enviada às ${formatTimeBR(tracker.lastSentAt)} (${
+                        tracker.transport === 'ws' ? 'tempo real' : 'sincronização periódica'
+                      }). Encerra automaticamente ao finalizar a rota.`
+                    : 'Compartilhando localização periodicamente (~15s) somente durante esta rota.'
+                  : 'Você está executando a rota sem compartilhar localização. Ative se desejar.'}
+              </p>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              disabled={consentMutation.isPending}
+              onClick={() => {
+                setPageBanner(null);
+                consentMutation.mutate(
+                  route!.trackingConsentStatus === 'GRANTED' ? 'REVOKED' : 'GRANTED'
+                );
+              }}
+            >
+              <Radio className="w-3.5 h-3.5" />
+              {route!.trackingConsentStatus === 'GRANTED'
+                ? 'Pausar Localização'
+                : 'Ativar Localização'}
+            </Button>
+          </div>
+
+          {tracker.geoError && (
+            <p className="text-xs text-[#b71c1c] bg-[#ff0000]/10 px-3 py-2 rounded-[4px]">
+              {tracker.geoError}
+            </p>
+          )}
         </section>
       )}
 
@@ -678,6 +801,11 @@ export function DriverRoutePage() {
                           PED. {stop.delivery.orderCode}
                         </span>
                       )}
+                      {stop.delivery.isStandard && (
+                        <span className="font-mono-tech text-[11px] px-2 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-primary)]">
+                          ENTREGA PADRÃO
+                        </span>
+                      )}
                     </div>
 
                     {stop.executedAt && (
@@ -706,6 +834,15 @@ export function DriverRoutePage() {
                         <Phone className="w-3.5 h-3.5" />
                         {stop.delivery.recipientPhone}
                       </a>
+                    )}
+
+                    {stop.delivery.productNotes && (
+                      <div className="surface-inset p-3 text-sm">
+                        <span className="font-mono-tech text-[11px] text-[var(--fg-muted)] block mb-0.5">
+                          OBSERVAÇÃO DO PRODUTO
+                        </span>
+                        <span className="break-words">{stop.delivery.productNotes}</span>
+                      </div>
                     )}
 
                     {stop.delivery.notes && (

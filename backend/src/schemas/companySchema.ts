@@ -33,6 +33,7 @@ export const updateCompanySchema = z
     defaultOriginAddress: nullableTrimmedString(250),
     defaultOriginLat: z.number().min(-90).max(90).nullable().optional(),
     defaultOriginLng: z.number().min(-180).max(180).nullable().optional(),
+    defaultProductNotes: nullableTrimmedString(500),
   })
   .refine(
     (data) =>
@@ -40,7 +41,8 @@ export const updateCompanySchema = z
       data.document !== undefined ||
       data.defaultOriginAddress !== undefined ||
       data.defaultOriginLat !== undefined ||
-      data.defaultOriginLng !== undefined,
+      data.defaultOriginLng !== undefined ||
+      data.defaultProductNotes !== undefined,
     { message: 'Informe ao menos um campo para atualização.' }
   );
 

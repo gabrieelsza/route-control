@@ -20,6 +20,7 @@ describe('Pacote 2 — Governança de Empresas, Gestores e Motoristas', () => {
   });
 
   beforeEach(async () => {
+    await prisma.routeLocationPing.deleteMany();
     await prisma.deliveryStatusLog.deleteMany();
     await prisma.routeStop.deleteMany();
     await prisma.delivery.deleteMany();

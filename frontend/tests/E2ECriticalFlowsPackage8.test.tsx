@@ -105,13 +105,19 @@ describe('Pacote 8 — Conformidade RNF-002 (Privacidade) e RNF-005 (Design Syst
     vi.mocked(driverRoutesService.getRoute).mockResolvedValue(sampleDriverRoute);
   });
 
-  it('RNF-002 / RN-017: código frontend não contém chamadas a navigator.geolocation', () => {
+  it('RNF-002 / RN-017 (v1.1): navigator.geolocation está isolado exclusivamente em hooks/useDriverLocationTracker.ts', () => {
     const entries = Object.entries(frontendSourceModules);
     expect(entries.length).toBeGreaterThan(10);
 
-    for (const [, content] of entries) {
-      expect(content).not.toMatch(/navigator\.geolocation|watchPosition|getCurrentPosition/);
+    const filesUsingGeolocation: string[] = [];
+    for (const [filePath, content] of entries) {
+      if (/navigator\.geolocation|watchPosition|getCurrentPosition/.test(content)) {
+        filesUsingGeolocation.push(filePath);
+      }
     }
+
+    expect(filesUsingGeolocation).toHaveLength(1);
+    expect(filesUsingGeolocation[0]).toMatch(/hooks\/useDriverLocationTracker\.ts$/);
   });
 
   it('RNF-005: tela de Login usa tema Dark, inputs 50px/4px sem credenciais hardcoded e sem zoom iOS', () => {

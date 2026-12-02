@@ -12,10 +12,13 @@ import type {
   ListRoutesQuery,
   ReorderRouteStopsInput,
   UpdateRouteInput,
+  UpdateRouteNotesInput,
 } from '../schemas/routeSchema.js';
 import { AppError } from '../utils/errors.js';
 import { assertRouteTransition } from '../utils/stateMachine.js';
 import { sseHub } from './sseHub.js';
+import { computeTrackingSignal, extractLatestStopExecutedAt } from './trackingService.js';
+import { trackingWsHub } from './trackingWsHub.js';
 
 const MAX_STOPS_PER_ROUTE = 50; // TRD §6
 
@@ -47,6 +50,12 @@ function serializeRouteMeta(route: {
   originLat: number | null;
   originLng: number | null;
   returnToBase: boolean;
+  notes: string | null;
+  trackingConsentStatus: string;
+  trackingConsentUpdatedAt: Date | null;
+  lastLocationLat: number | null;
+  lastLocationLng: number | null;
+  lastLocationAt: Date | null;
   estimatedDistanceMeters: number | null;
   estimatedDurationSeconds: number | null;
   baselineDistanceMeters: number | null;
@@ -63,7 +72,7 @@ function serializeRouteMeta(route: {
     vehicleInfo: string | null;
     active: boolean;
   };
-  stops: Array<{ status: string }>;
+  stops: Array<{ status: string; executedAt?: Date | null }>;
 }) {
   const baseline = route.baselineDistanceMeters;
   const savings = route.estimatedSavingsMeters;
@@ -71,6 +80,16 @@ function serializeRouteMeta(route: {
     baseline && baseline > 0 && savings !== null && savings > 0
       ? Math.round((savings / baseline) * 1000) / 10
       : 0;
+
+  const signal = computeTrackingSignal({
+    routeStatus: route.status,
+    trackingConsentStatus: route.trackingConsentStatus,
+    startedAt: route.startedAt,
+    lastLocationAt: route.lastLocationAt,
+    lastStopExecutedAt: extractLatestStopExecutedAt(
+      route.stops.map((s) => ({ executedAt: s.executedAt ?? null }))
+    ),
+  });
 
   return {
     id: route.id,
@@ -84,6 +103,17 @@ function serializeRouteMeta(route: {
     originLat: route.originLat,
     originLng: route.originLng,
     returnToBase: route.returnToBase,
+    notes: route.notes,
+    trackingConsentStatus: route.trackingConsentStatus,
+    tracking: {
+      consentStatus: route.trackingConsentStatus,
+      consentUpdatedAt: route.trackingConsentUpdatedAt,
+      lastLocationAt: route.lastLocationAt,
+      signalState: signal.signalState,
+      inactiveMinutes: signal.inactiveMinutes,
+      isInactiveAlert: signal.isInactiveAlert,
+      inactivityThresholdMinutes: signal.inactivityThresholdMinutes,
+    },
     estimatedDistanceMeters: route.estimatedDistanceMeters,
     estimatedDurationSeconds: route.estimatedDurationSeconds,
     baselineDistanceMeters: route.baselineDistanceMeters,
@@ -122,6 +152,8 @@ function serializeRouteDetail(record: RouteDetailRecord) {
         lng: stop.delivery.lng,
         geocoded: stop.delivery.lat !== null && stop.delivery.lng !== null,
         orderCode: stop.delivery.orderCode,
+        isStandard: stop.delivery.isStandard,
+        productNotes: stop.delivery.productNotes,
         notes: stop.delivery.notes,
         status: stop.delivery.status,
       },
@@ -342,6 +374,7 @@ export const routeService = {
           originLat,
           originLng,
           returnToBase: input.returnToBase ?? false,
+          notes: input.notes ?? null,
         },
       });
 
@@ -441,6 +474,7 @@ export const routeService = {
         ...(originLat !== undefined ? { originLat } : {}),
         ...(originLng !== undefined ? { originLng } : {}),
         ...(input.returnToBase !== undefined ? { returnToBase: input.returnToBase } : {}),
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
       },
     });
 
@@ -452,6 +486,50 @@ export const routeService = {
       ? await recalculateSequenceEstimates(tenantId, routeId, { resetBaseline: true })
       : await routeRepository.findDetailById(tenantId, routeId);
 
+    if (!updated) {
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada.');
+    }
+
+    return serializeRouteDetail(updated);
+  },
+
+  /**
+   * RF-008 / RF-011 / RN-018 (v1.1):
+   * Atualiza observações gerais da rota em DRAFT, PUBLISHED ou IN_PROGRESS.
+   * Bloqueia com 409 ROUTE_CLOSED quando a rota já estiver COMPLETED ou CANCELLED.
+   * Emite SSE route.updated (changeType: NOTES_UPDATED) quando a rota está ativa.
+   */
+  async updateRouteNotes(tenantId: string, routeId: string, input: UpdateRouteNotesInput) {
+    const existing = await routeRepository.findDetailById(tenantId, routeId);
+    if (!existing) {
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada nesta empresa.');
+    }
+
+    if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
+      throw new AppError(
+        409,
+        'ROUTE_CLOSED',
+        'As observações gerais de uma rota encerrada ou cancelada não podem ser alteradas.'
+      );
+    }
+
+    await prisma.route.update({
+      where: { id: routeId },
+      data: {
+        notes: input.notes,
+      },
+    });
+
+    if (existing.status === 'PUBLISHED' || existing.status === 'IN_PROGRESS') {
+      sseHub.publish(tenantId, 'route.updated', {
+        routeId,
+        driverId: existing.driverId,
+        changeType: 'NOTES_UPDATED',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    const updated = await routeRepository.findDetailById(tenantId, routeId);
     if (!updated) {
       throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada.');
     }
@@ -1295,11 +1373,19 @@ export const routeService = {
     });
 
     const refreshed = (await routeRepository.findDetailById(tenantId, routeId))!;
+    const completedAtIso = (refreshed.completedAt ?? new Date()).toISOString();
     sseHub.publish(tenantId, 'route.completed', {
       routeId,
       driverId: refreshed.driverId,
-      completedAt: (refreshed.completedAt ?? new Date()).toISOString(),
+      completedAt: completedAtIso,
     });
+    trackingWsHub.broadcastTrackingStatus(tenantId, routeId, {
+      driverId: refreshed.driverId,
+      consentStatus: refreshed.trackingConsentStatus,
+      signalState: 'NO_CONSENT',
+      timestamp: completedAtIso,
+    });
+    trackingWsHub.clearRouteSubscriptions(tenantId, routeId);
 
     return {
       ...serializeRouteDetail(refreshed),

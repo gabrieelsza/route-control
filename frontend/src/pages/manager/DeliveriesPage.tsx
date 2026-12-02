@@ -43,7 +43,7 @@ function formatDateBr(iso: string): string {
 
 export function DeliveriesPage() {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, tenant } = useAuth();
 
   // Filtros RF-007
   const [statusTab, setStatusTab] = useState<StatusTab>('ALL');
@@ -57,12 +57,14 @@ export function DeliveriesPage() {
     text: string;
   } | null>(null);
 
-  // Modal Nova Entrega (RF-005)
+  // Modal Nova Entrega (RF-005 / RN-004 v1.1)
   const [createOpen, setCreateOpen] = useState(false);
   const [recipientName, setRecipientName] = useState('');
   const [addressText, setAddressText] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('');
   const [orderCode, setOrderCode] = useState('');
+  const [isStandard, setIsStandard] = useState(false);
+  const [productNotes, setProductNotes] = useState('');
   const [notes, setNotes] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -72,6 +74,8 @@ export function DeliveriesPage() {
   const [editAddressText, setEditAddressText] = useState('');
   const [editRecipientPhone, setEditRecipientPhone] = useState('');
   const [editOrderCode, setEditOrderCode] = useState('');
+  const [editIsStandard, setEditIsStandard] = useState(false);
+  const [editProductNotes, setEditProductNotes] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -99,6 +103,8 @@ export function DeliveriesPage() {
         addressText,
         recipientPhone: recipientPhone || undefined,
         orderCode: orderCode || undefined,
+        isStandard,
+        productNotes: productNotes.trim() || null,
         notes: notes || undefined,
       }),
     onSuccess: async (res) => {
@@ -135,6 +141,8 @@ export function DeliveriesPage() {
         addressText: editAddressText,
         recipientPhone: editRecipientPhone || null,
         orderCode: editOrderCode || null,
+        isStandard: editIsStandard,
+        productNotes: editProductNotes.trim() || null,
         notes: editNotes || null,
       }),
     onSuccess: async (res) => {
@@ -215,6 +223,8 @@ export function DeliveriesPage() {
     setAddressText('');
     setRecipientPhone('');
     setOrderCode('');
+    setIsStandard(false);
+    setProductNotes('');
     setNotes('');
     setCreateError(null);
   }
@@ -225,6 +235,8 @@ export function DeliveriesPage() {
     setEditAddressText(item.addressText);
     setEditRecipientPhone(item.recipientPhone ?? '');
     setEditOrderCode(item.orderCode ?? '');
+    setEditIsStandard(Boolean(item.isStandard));
+    setEditProductNotes(item.productNotes ?? '');
     setEditNotes(item.notes ?? '');
     setEditError(null);
   }
@@ -433,6 +445,11 @@ export function DeliveriesPage() {
                         {item.orderCode}
                       </span>
                     )}
+                    {item.isStandard && (
+                      <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-primary)]">
+                        ENTREGA PADRÃO
+                      </span>
+                    )}
                     <span
                       className={`font-mono-tech inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] ${
                         item.geocoded
@@ -453,6 +470,15 @@ export function DeliveriesPage() {
                   <p className="text-sm text-[var(--fg-primary)] mt-1.5 leading-[1.4]">
                     {item.addressText}
                   </p>
+
+                  {item.productNotes && (
+                    <p className="mt-1 text-xs text-[var(--fg-primary)]">
+                      <span className="font-mono-tech text-[10px] text-[var(--fg-muted)] mr-1">
+                        PRODUTO:
+                      </span>
+                      {item.productNotes}
+                    </p>
+                  )}
 
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--fg-muted)]">
                     {item.recipientPhone && <span>Tel: {item.recipientPhone}</span>}
@@ -606,9 +632,51 @@ export function DeliveriesPage() {
             />
           </div>
 
+          <div className="surface-inset p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  id="delivery-is-standard"
+                  type="checkbox"
+                  checked={isStandard}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIsStandard(checked);
+                    if (checked && !productNotes.trim() && tenant?.defaultProductNotes) {
+                      setProductNotes(tenant.defaultProductNotes);
+                    }
+                  }}
+                  className="accent-[#f9f4eb] w-4 h-4 rounded-[4px]"
+                />
+                <span className="font-mono-tech text-[11px] text-[var(--fg-primary)]">
+                  ENTREGA PADRÃO
+                </span>
+              </label>
+
+              {isStandard && tenant?.defaultProductNotes && productNotes !== tenant.defaultProductNotes && (
+                <button
+                  type="button"
+                  onClick={() => setProductNotes(tenant.defaultProductNotes ?? '')}
+                  className="font-mono-tech text-[10px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] underline cursor-pointer"
+                >
+                  USAR OBSERVAÇÃO PADRÃO DA EMPRESA
+                </button>
+              )}
+            </div>
+
+            <Field
+              id="delivery-product-notes"
+              label="OBSERVAÇÕES SOBRE O PRODUTO (OPCIONAL — PRIVACIDADE)"
+              value={productNotes}
+              onChange={(e) => setProductNotes(e.target.value)}
+              placeholder="Opcional. Deixe em branco para manter sigilo sobre o conteúdo"
+              hint="Estritamente opcional por privacidade. Limpe este campo sempre que não quiser informar o produto."
+            />
+          </div>
+
           <Field
             id="delivery-notes"
-            label="OBSERVAÇÕES (OPCIONAL)"
+            label="OBSERVAÇÕES GERAIS (OPCIONAL)"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Ex.: Entregar na recepção técnica até 17h"
@@ -679,9 +747,32 @@ export function DeliveriesPage() {
             />
           </div>
 
+          <div className="surface-inset p-3.5 space-y-3">
+            <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+              <input
+                id="edit-delivery-is-standard"
+                type="checkbox"
+                checked={editIsStandard}
+                onChange={(e) => setEditIsStandard(e.target.checked)}
+                className="accent-[#f9f4eb] w-4 h-4 rounded-[4px]"
+              />
+              <span className="font-mono-tech text-[11px] text-[var(--fg-primary)]">
+                ENTREGA PADRÃO
+              </span>
+            </label>
+
+            <Field
+              id="edit-delivery-product-notes"
+              label="OBSERVAÇÕES SOBRE O PRODUTO (OPCIONAL — PRIVACIDADE)"
+              value={editProductNotes}
+              onChange={(e) => setEditProductNotes(e.target.value)}
+              placeholder="Deixe vazio para omitir por privacidade"
+            />
+          </div>
+
           <Field
             id="edit-delivery-notes"
-            label="OBSERVAÇÕES (OPCIONAL)"
+            label="OBSERVAÇÕES GERAIS (OPCIONAL)"
             value={editNotes}
             onChange={(e) => setEditNotes(e.target.value)}
           />

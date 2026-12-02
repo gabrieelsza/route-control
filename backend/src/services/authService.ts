@@ -83,6 +83,7 @@ export const authService = {
             defaultOriginAddress: user.tenant.defaultOriginAddress,
             defaultOriginLat: user.tenant.defaultOriginLat,
             defaultOriginLng: user.tenant.defaultOriginLng,
+            defaultProductNotes: user.tenant.defaultProductNotes,
           }
         : null,
     };

@@ -62,6 +62,7 @@ export function useLiveEvents(enabled = true): LiveEventsStatus {
 
         if (payload.routeId) {
           void queryClient.invalidateQueries({ queryKey: ['route', payload.routeId] });
+          void queryClient.invalidateQueries({ queryKey: ['route-live', payload.routeId] });
           void queryClient.invalidateQueries({ queryKey: ['driver', 'route', payload.routeId] });
         }
 

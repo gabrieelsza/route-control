@@ -21,6 +21,7 @@ describe('Pacote 4 (Integration) — Planejamento de Rotas, Otimização, Reorde
   });
 
   beforeEach(async () => {
+    await prisma.routeLocationPing.deleteMany();
     await prisma.deliveryStatusLog.deleteMany();
     await prisma.routeStop.deleteMany();
     await prisma.delivery.deleteMany();

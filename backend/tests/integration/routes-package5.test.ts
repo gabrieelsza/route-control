@@ -21,6 +21,7 @@ describe('Pacote 5 (Integration) — Gestão de Imprevistos em Rota Ativa (RF-01
   });
 
   beforeEach(async () => {
+    await prisma.routeLocationPing.deleteMany();
     await prisma.deliveryStatusLog.deleteMany();
     await prisma.routeStop.deleteMany();
     await prisma.delivery.deleteMany();

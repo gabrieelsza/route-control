@@ -25,6 +25,7 @@ describe('Pacote 8 (E2E & Hardening) — Fluxos Críticos BRD §6 e RNFs (RNF-00
   beforeEach(async () => {
     sseHub.clearAll();
     clearAllLoginRateLimits();
+    await prisma.routeLocationPing.deleteMany();
     await prisma.deliveryStatusLog.deleteMany();
     await prisma.routeStop.deleteMany();
     await prisma.delivery.deleteMany();

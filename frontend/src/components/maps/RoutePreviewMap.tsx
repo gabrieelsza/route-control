@@ -5,15 +5,46 @@ import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-
 import type { RouteStopDetail } from '../../types/api';
 import { MonoLabel } from '../ui/MonoLabel';
 
+interface DriverLiveMarkerPoint {
+  lat: number;
+  lng: number;
+  recordedAt?: string | null;
+  accuracyMeters?: number | null;
+}
+
 interface RoutePreviewMapProps {
   originAddress: string;
   originLat: number | null;
   originLng: number | null;
   stops: RouteStopDetail[];
   returnToBase: boolean;
+  driverLocation?: DriverLiveMarkerPoint | null;
+  recentTrail?: Array<{ lat: number; lng: number }>;
+  driverName?: string;
 }
 
 const DEFAULT_CENTER: [number, number] = [-15.8267, -47.9218];
+
+function createDriverLiveIcon() {
+  return L.divIcon({
+    className: 'route-pin-icon',
+    html: `<div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;">
+      <span class="route-pulse" style="position:absolute;inset:0;border-radius:50%;background:rgba(255,0,0,0.45);"></span>
+      <span style="
+        position:relative;
+        width:16px;
+        height:16px;
+        border-radius:50%;
+        background:#ff0000;
+        border:2.5px solid #f9f4eb;
+        box-shadow:0 2px 10px rgba(0,0,0,0.6);
+      "></span>
+    </div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    popupAnchor: [0, -14],
+  });
+}
 
 function createBaseIcon() {
   return L.divIcon({
@@ -101,6 +132,9 @@ export function RoutePreviewMap({
   originLng,
   stops,
   returnToBase,
+  driverLocation = null,
+  recentTrail = [],
+  driverName,
 }: RoutePreviewMapProps) {
   const hasOrigin = originLat !== null && originLng !== null;
 
@@ -117,8 +151,11 @@ export function RoutePreviewMap({
     for (const stop of geocodedStops) {
       pts.push([stop.delivery.lat!, stop.delivery.lng!]);
     }
+    if (driverLocation) {
+      pts.push([driverLocation.lat, driverLocation.lng]);
+    }
     return pts;
-  }, [hasOrigin, originLat, originLng, geocodedStops]);
+  }, [hasOrigin, originLat, originLng, geocodedStops, driverLocation]);
 
   const outboundPath = useMemo<Array<[number, number]>>(() => {
     const pts: Array<[number, number]> = [];
@@ -142,7 +179,13 @@ export function RoutePreviewMap({
     ];
   }, [returnToBase, hasOrigin, originLat, originLng, geocodedStops]);
 
+  const trailPositions = useMemo<Array<[number, number]>>(
+    () => recentTrail.map((p) => [p.lat, p.lng]),
+    [recentTrail]
+  );
+
   const baseIcon = useMemo(() => createBaseIcon(), []);
+  const driverLiveIcon = useMemo(() => createDriverLiveIcon(), []);
 
   const missingCoordsCount = stops.length - geocodedStops.length;
 
@@ -152,7 +195,7 @@ export function RoutePreviewMap({
         <MonoLabel dotColor={allPoints.length > 0 ? 'green' : 'amber'}>
           {`MAPA DA SEQUÊNCIA (${geocodedStops.length}/${stops.length} LOCALIZADAS)`}
         </MonoLabel>
-        <div className="flex items-center gap-3 font-mono-tech text-[10px] text-[var(--fg-muted)]">
+        <div className="flex flex-wrap items-center gap-3 font-mono-tech text-[10px] text-[var(--fg-muted)]">
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block w-3.5 h-3.5 rounded-[3px] bg-[#f9f4eb] text-[#010101] text-center leading-[14px] font-bold">
               B
@@ -165,6 +208,12 @@ export function RoutePreviewMap({
             </span>
             PARADAS
           </span>
+          {driverLocation && (
+            <span className="inline-flex items-center gap-1.5 text-[var(--fg-primary)]">
+              <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#ff0000] border border-[#f9f4eb]" />
+              MOTORISTA (GPS)
+            </span>
+          )}
           {returnToBase && (
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block w-4 border-t border-dashed border-[#c98a1a]" />
@@ -207,6 +256,18 @@ export function RoutePreviewMap({
               />
             )}
 
+            {trailPositions.length >= 2 && (
+              <Polyline
+                positions={trailPositions}
+                pathOptions={{
+                  color: '#ff3b30',
+                  weight: 2.5,
+                  opacity: 0.9,
+                  dashArray: '4 6',
+                }}
+              />
+            )}
+
             {returnSegment && (
               <Polyline
                 positions={returnSegment}
@@ -225,6 +286,28 @@ export function RoutePreviewMap({
                   <div className="text-xs space-y-1">
                     <p className="font-mono-tech text-[10px] opacity-70">PONTO DE SAÍDA</p>
                     <p className="font-semibold">{originAddress}</p>
+                  </div>
+                </Popup>
+              </Marker>
+            )}
+
+            {driverLocation && (
+              <Marker
+                position={[driverLocation.lat, driverLocation.lng]}
+                icon={driverLiveIcon}
+                zIndexOffset={1000}
+              >
+                <Popup>
+                  <div className="text-xs space-y-1">
+                    <p className="font-mono-tech text-[10px] text-[#ff3b30]">
+                      LOCALIZAÇÃO EM TEMPO REAL
+                    </p>
+                    <p className="font-semibold">{driverName ?? 'Motorista em rota'}</p>
+                    {driverLocation.accuracyMeters != null && (
+                      <p className="opacity-80">
+                        Precisão aprox.: ±{Math.round(driverLocation.accuracyMeters)} m
+                      </p>
+                    )}
                   </div>
                 </Popup>
               </Marker>

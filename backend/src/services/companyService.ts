@@ -48,6 +48,7 @@ export const companyService = {
       defaultOriginAddress: summary.tenant.defaultOriginAddress,
       defaultOriginLat: summary.tenant.defaultOriginLat,
       defaultOriginLng: summary.tenant.defaultOriginLng,
+      defaultProductNotes: summary.tenant.defaultProductNotes,
       stats: summary.stats,
     };
   },
@@ -84,6 +85,9 @@ export const companyService = {
         : {}),
       ...(resolvedLat !== undefined ? { defaultOriginLat: resolvedLat } : {}),
       ...(resolvedLng !== undefined ? { defaultOriginLng: resolvedLng } : {}),
+      ...(input.defaultProductNotes !== undefined
+        ? { defaultProductNotes: input.defaultProductNotes }
+        : {}),
     });
 
     return {
@@ -94,6 +98,7 @@ export const companyService = {
       defaultOriginAddress: updated.defaultOriginAddress,
       defaultOriginLat: updated.defaultOriginLat,
       defaultOriginLng: updated.defaultOriginLng,
+      defaultProductNotes: updated.defaultProductNotes,
     };
   },
 

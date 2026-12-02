@@ -6,9 +6,11 @@ import {
   createRouteSchema,
   listRoutesQuerySchema,
   reorderRouteStopsSchema,
+  updateRouteNotesSchema,
   updateRouteSchema,
 } from '../schemas/routeSchema.js';
 import { routeService } from '../services/routeService.js';
+import { trackingService } from '../services/trackingService.js';
 
 export const routeController = {
   async listRoutes(request: FastifyRequest, reply: FastifyReply) {
@@ -32,9 +34,30 @@ export const routeController = {
     return reply.status(200).send(result);
   },
 
+  async getRouteLive(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
+    const result = await trackingService.getLiveRouteView(
+      request.auth!.tenantId!,
+      request.params.id
+    );
+    return reply.status(200).send(result);
+  },
+
   async updateRoute(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const input = updateRouteSchema.parse(request.body);
     const result = await routeService.updateDraftRoute(
+      request.auth!.tenantId!,
+      request.params.id,
+      input
+    );
+    return reply.status(200).send(result);
+  },
+
+  async updateRouteNotes(
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) {
+    const input = updateRouteNotesSchema.parse(request.body);
+    const result = await routeService.updateRouteNotes(
       request.auth!.tenantId!,
       request.params.id,
       input

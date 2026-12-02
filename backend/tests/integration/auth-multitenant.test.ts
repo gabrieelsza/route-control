@@ -20,6 +20,7 @@ describe('Pacote 1 — Autenticação, RBAC e Isolamento Multi-Tenant', () => {
   });
 
   beforeEach(async () => {
+    await prisma.routeLocationPing.deleteMany();
     await prisma.deliveryStatusLog.deleteMany();
     await prisma.routeStop.deleteMany();
     await prisma.delivery.deleteMany();

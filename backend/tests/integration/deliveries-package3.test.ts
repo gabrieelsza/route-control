@@ -22,6 +22,7 @@ describe('Pacote 3 — Geocodificação, Gestão e Importação de Entregas', ()
   });
 
   beforeEach(async () => {
+    await prisma.routeLocationPing.deleteMany();
     await prisma.deliveryStatusLog.deleteMany();
     await prisma.routeStop.deleteMany();
     await prisma.delivery.deleteMany();
@@ -361,7 +362,9 @@ describe('Pacote 3 — Geocodificação, Gestão e Importação de Entregas', ()
       .set('Cookie', managerCookie);
     expect(templateRes.status).toBe(200);
     expect(templateRes.headers['content-type']).toContain('text/csv');
-    expect(templateRes.text).toContain('endereco,destinatario,telefone,pedido,observacoes');
+    expect(templateRes.text).toContain(
+      'endereco,destinatario,telefone,pedido,entrega_padrao,observacoes_produto,observacoes'
+    );
 
     // 2. Pré-validação CSV com 2 válidas e 2 inválidas (sem destinatário e endereço não localizado)
     const csvContent = [

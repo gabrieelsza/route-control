@@ -282,7 +282,7 @@ describe('Pacote 7 — Painel do Dia (RF-017) e Histórico Operacional (RF-018)'
     renderManagerRoute('/app');
 
     expect(await screen.findByText('Carlos Henrique')).toBeInTheDocument();
-    expect(screen.getByText(/ao vivo/i)).toBeInTheDocument();
+    expect(screen.getByText(/^AO VIVO$/i)).toBeInTheDocument();
     expect(screen.getByText('MOTORISTA')).toBeInTheDocument();
     expect(screen.getByText('COM FALHA')).toBeInTheDocument();
 

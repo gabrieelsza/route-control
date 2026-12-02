@@ -1,5 +1,6 @@
 import { geocodingService } from '../providers/geocoding/geocodingService.js';
 import { deliveryRepository } from '../repositories/deliveryRepository.js';
+import { tenantRepository } from '../repositories/tenantRepository.js';
 import type {
   CreateDeliveryInput,
   ListDeliveriesQuery,
@@ -25,6 +26,8 @@ export function serializeDelivery(delivery: DeliveryWithRelations) {
     lng: delivery.lng,
     geocoded: delivery.lat !== null && delivery.lng !== null,
     orderCode: delivery.orderCode,
+    isStandard: delivery.isStandard,
+    productNotes: delivery.productNotes,
     notes: delivery.notes,
     status: delivery.status,
     currentRouteId: delivery.currentRouteId,
@@ -82,6 +85,21 @@ export const deliveryService = {
     const addressNormalized = normalizeAddress(input.addressText);
     const geocode = await geocodingService.geocode(input.addressText);
 
+    // RN-004 (v1.1): observação sobre produto é estritamente opcional por privacidade.
+    // Se productNotes foi explicitamente informado (inclusive null/""), respeita o valor.
+    // Apenas herda tenant.defaultProductNotes quando isStandard=true e useDefaultProductNotes=true com productNotes omitido.
+    let resolvedProductNotes: string | null =
+      input.productNotes !== undefined ? input.productNotes : null;
+
+    if (
+      input.productNotes === undefined &&
+      input.isStandard &&
+      input.useDefaultProductNotes
+    ) {
+      const tenant = await tenantRepository.findById(tenantId);
+      resolvedProductNotes = tenant?.defaultProductNotes?.trim() || null;
+    }
+
     const created = await deliveryRepository.create(tenantId, {
       recipientName: input.recipientName,
       recipientPhone: input.recipientPhone ?? null,
@@ -90,6 +108,8 @@ export const deliveryService = {
       lat: geocode ? geocode.lat : null,
       lng: geocode ? geocode.lng : null,
       orderCode: input.orderCode ?? null,
+      isStandard: input.isStandard ?? false,
+      productNotes: resolvedProductNotes,
       notes: input.notes ?? null,
     });
 
@@ -161,6 +181,8 @@ export const deliveryService = {
       ...(lat !== undefined ? { lat } : {}),
       ...(lng !== undefined ? { lng } : {}),
       ...(input.orderCode !== undefined ? { orderCode: input.orderCode } : {}),
+      ...(input.isStandard !== undefined ? { isStandard: input.isStandard } : {}),
+      ...(input.productNotes !== undefined ? { productNotes: input.productNotes } : {}),
       ...(input.notes !== undefined ? { notes: input.notes } : {}),
     });
 
