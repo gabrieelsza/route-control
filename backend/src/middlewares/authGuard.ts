@@ -35,6 +35,10 @@ export async function authGuard(request: FastifyRequest): Promise<void> {
     throw new AppError(401, 'INVALID_TOKEN', 'Sessão expirada ou inválida. Faça login novamente.');
   }
 
+  if (decoded.purpose === 'ws_tracking') {
+    throw new AppError(401, 'INVALID_TOKEN', 'Token restrito ao canal de telemetria.');
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: decoded.userId },
     include: { tenant: true },

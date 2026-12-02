@@ -9,4 +9,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/auth/logout', { preHandler: [authGuard] }, authController.logout);
 
   app.get('/api/auth/me', { preHandler: [authGuard] }, authController.me);
+
+  app.post('/api/auth/ws-ticket', { preHandler: [authGuard] }, authController.wsTicket);
 }

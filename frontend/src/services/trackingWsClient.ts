@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from './apiClient';
+import { apiRequest, getApiBaseUrl } from './apiClient';
 import { isConnectionPaused } from './connectionState';
 
 export type TrackingWsState = 'connecting' | 'live' | 'reconnecting' | 'disconnected';
@@ -138,78 +138,105 @@ export function createTrackingWsClient(options: TrackingWsOptions): TrackingWsCo
 
     setState(isRetry ? 'reconnecting' : 'connecting');
 
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(getTrackingWsUrl());
-    } catch {
-      setState('disconnected');
-      return;
-    }
+    const explicitWsUrl = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
 
-    socket = ws;
-
-    ws.onopen = () => {
-      if (disposed || socket !== ws) return;
-      consecutiveErrors = 0;
-      setState('live');
-      options.onOpen?.();
-    };
-
-    ws.onmessage = (event) => {
-      if (disposed || socket !== ws) return;
-      try {
-        const parsed = JSON.parse(String(event.data)) as TrackingServerFrame;
-        options.onMessage?.(parsed);
-      } catch {
-        // Ignora frames malformados
-      }
-    };
-
-    ws.onclose = (event) => {
-      if (socket === ws) {
-        socket = null;
-      }
-
+    const connectWithUrl = (wsUrl: string) => {
       if (disposed || isConnectionPaused()) {
         setState('disconnected');
         return;
       }
 
-      // Não reconecta em erro de autenticação/autorização (4401/4403)
-      if (event.code === 4401 || event.code === 4403) {
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch {
         setState('disconnected');
         return;
       }
 
-      if (consecutiveErrors < maxReconnectAttempts) {
-        const delayMs =
-          reconnectDelaysMs[consecutiveErrors] ??
-          reconnectDelaysMs[reconnectDelaysMs.length - 1] ??
-          3_000;
-        consecutiveErrors += 1;
-        setState('reconnecting');
+      socket = ws;
 
-        clearReconnectTimer();
-        reconnectTimer = globalThis.setTimeout(() => {
-          reconnectTimer = null;
-          open(true);
-        }, delayMs);
-        return;
-      }
+      ws.onopen = () => {
+        if (disposed || socket !== ws) return;
+        consecutiveErrors = 0;
+        setState('live');
+        options.onOpen?.();
+      };
 
-      setState('disconnected');
-    };
-
-    ws.onerror = () => {
-      // onclose tratará o encerramento/retentativa controlada
-      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+      ws.onmessage = (event) => {
+        if (disposed || socket !== ws) return;
         try {
-          ws.close();
+          const parsed = JSON.parse(String(event.data)) as TrackingServerFrame;
+          options.onMessage?.(parsed);
         } catch {
-          // ignore
+          // Ignora frames malformados
         }
-      }
+      };
+
+      ws.onclose = (event) => {
+        if (socket === ws) {
+          socket = null;
+        }
+
+        if (disposed || isConnectionPaused()) {
+          setState('disconnected');
+          return;
+        }
+
+        // Não reconecta em erro de autenticação/autorização (4401/4403)
+        if (event.code === 4401 || event.code === 4403) {
+          setState('disconnected');
+          return;
+        }
+
+        if (consecutiveErrors < maxReconnectAttempts) {
+          const delayMs =
+            reconnectDelaysMs[consecutiveErrors] ??
+            reconnectDelaysMs[reconnectDelaysMs.length - 1] ??
+            3_000;
+          consecutiveErrors += 1;
+          setState('reconnecting');
+
+          clearReconnectTimer();
+          reconnectTimer = globalThis.setTimeout(() => {
+            reconnectTimer = null;
+            open(true);
+          }, delayMs);
+          return;
+        }
+
+        setState('disconnected');
+      };
+
+      ws.onerror = () => {
+        // onclose tratará o encerramento/retentativa controlada
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+        }
+      };
     };
+
+    const baseWsUrl = getTrackingWsUrl();
+
+    // Quando o WebSocket aponta diretamente para outro host (ex.: Render) enquanto a API usa proxy same-origin (/api na Vercel),
+    // solicita um ticket efêmero de 60s autenticado pelo cookie HttpOnly first-party.
+    if (explicitWsUrl) {
+      apiRequest<{ ticket: string }>('/auth/ws-ticket', { method: 'POST', timeoutMs: 5_000 })
+        .then(({ ticket }) => {
+          const sep = baseWsUrl.includes('?') ? '&' : '?';
+          connectWithUrl(`${baseWsUrl}${sep}ticket=${encodeURIComponent(ticket)}`);
+        })
+        .catch(() => {
+          connectWithUrl(baseWsUrl);
+        });
+      return;
+    }
+
+    connectWithUrl(baseWsUrl);
   };
 
   open(false);

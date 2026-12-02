@@ -29,6 +29,11 @@ function extractWsToken(request: FastifyRequest): string | null {
     }
   }
 
+  const query = request.query as { ticket?: unknown } | undefined;
+  if (typeof query?.ticket === 'string' && query.ticket.trim().length > 0) {
+    return query.ticket.trim();
+  }
+
   return null;
 }
 

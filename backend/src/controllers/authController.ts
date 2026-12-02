@@ -49,4 +49,19 @@ export const authController = {
     const session = await authService.getCurrentSession(request.auth!.userId);
     return reply.status(200).send(session);
   },
+
+  async wsTicket(request: FastifyRequest, reply: FastifyReply) {
+    const auth = request.auth!;
+    const ticket = request.server.jwt.sign(
+      {
+        userId: auth.userId,
+        role: auth.role,
+        tenantId: auth.tenantId,
+        purpose: 'ws_tracking',
+      },
+      { expiresIn: '60s' }
+    );
+
+    return reply.status(200).send({ ticket });
+  },
 };

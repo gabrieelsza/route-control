@@ -4,6 +4,7 @@ export interface AuthPayload {
   userId: string;
   role: UserRole;
   tenantId: string | null;
+  purpose?: 'session' | 'ws_tracking';
 }
 
 export interface AuthContext extends AuthPayload {
