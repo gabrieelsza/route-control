@@ -29,6 +29,7 @@ export interface BuildAppOptions {
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const app = Fastify({
     logger: createLoggerOptions(env.NODE_ENV, options.logStream),
+    trustProxy: true,
   });
 
   app.register(helmet, {

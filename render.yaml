@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: controle-rotas-api
+    runtime: node
+    rootDir: backend
+    plan: starter
+    region: ohio
+    buildCommand: npm ci && npm run build:prod
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: COOKIE_DOMAIN
+        value: ""
+      - key: GEOCODING_PROVIDER
+        value: osm
+      - key: ROUTING_PROVIDER
+        value: osrm
+      - key: NOMINATIM_USER_AGENT
+        value: "ControleRotas/1.0 (contato@controle-rotas.app)"
+      - key: TRACKING_INACTIVITY_THRESHOLD_MINUTES
+        value: "5"

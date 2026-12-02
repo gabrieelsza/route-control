@@ -10,6 +10,7 @@ import {
 } from '../services/trackingService.js';
 import { trackingWsHub } from '../services/trackingWsHub.js';
 import type { AuthPayload, UserRole } from '../types/auth.js';
+import { isAllowedOrigin } from '../utils/corsOrigin.js';
 import { AppError } from '../utils/errors.js';
 
 const WS_HEARTBEAT_MS = 25_000;
@@ -39,6 +40,12 @@ function safeSendJson(socket: WebSocket, payload: unknown): void {
 
 export async function trackingWsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/ws/tracking', { websocket: true }, async (socket, request) => {
+    // 0. Validação de origem contra CSWSH em navegadores (TRD §5.3 / RNF-001)
+    if (!isAllowedOrigin(request.headers.origin)) {
+      socket.close(4403, 'Origem não autorizada.');
+      return;
+    }
+
     // 1. Autenticação obrigatória via Cookie HttpOnly ou Bearer (TRD §5.3 / RN-001)
     const token = extractWsToken(request);
     if (!token) {

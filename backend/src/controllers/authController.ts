@@ -5,6 +5,19 @@ import { resetLoginRateLimitForKey } from '../middlewares/loginRateLimit.js';
 import { loginSchema } from '../schemas/authSchema.js';
 import { authService } from '../services/authService.js';
 
+function getAuthCookieOptions() {
+  const sameSite = env.COOKIE_SAME_SITE;
+  const secure = env.NODE_ENV === 'production' || sameSite === 'none';
+
+  return {
+    httpOnly: true,
+    sameSite,
+    secure,
+    path: '/',
+    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
+  } as const;
+}
+
 export const authController = {
   async login(request: FastifyRequest, reply: FastifyReply) {
     const parsed = loginSchema.parse(request.body);
@@ -12,10 +25,7 @@ export const authController = {
     resetLoginRateLimitForKey(request);
 
     reply.setCookie(AUTH_COOKIE_NAME, result.token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: env.NODE_ENV === 'production',
-      path: '/',
+      ...getAuthCookieOptions(),
       maxAge: 60 * 60 * 12,
     });
 
@@ -30,12 +40,7 @@ export const authController = {
   },
 
   async logout(_request: FastifyRequest, reply: FastifyReply) {
-    reply.clearCookie(AUTH_COOKIE_NAME, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: env.NODE_ENV === 'production',
-      path: '/',
-    });
+    reply.clearCookie(AUTH_COOKIE_NAME, getAuthCookieOptions());
 
     return reply.status(204).send();
   },
