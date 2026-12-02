@@ -16,7 +16,7 @@ export function Field({ label, hint, id, className = '', ...rest }: FieldProps) 
       </label>
       <input
         id={id}
-        className={`w-full h-[46px] px-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)] disabled:opacity-50 ${className}`}
+        className={`w-full h-[46px] px-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-base sm:text-sm focus:outline-none focus:border-[var(--fg-primary)] disabled:opacity-50 ${className}`}
         {...rest}
       />
       {hint && <p className="mt-1 text-xs text-[var(--fg-muted)]">{hint}</p>}

@@ -13,7 +13,7 @@ interface RoutePreviewMapProps {
   returnToBase: boolean;
 }
 
-const DEFAULT_CENTER: [number, number] = [-23.5649, -46.652];
+const DEFAULT_CENTER: [number, number] = [-15.8267, -47.9218];
 
 function createBaseIcon() {
   return L.divIcon({
@@ -21,10 +21,11 @@ function createBaseIcon() {
     html: `<div style="
       width: 28px;
       height: 28px;
-      border-radius: 4px;
+      border-radius: 6px;
       background: #f9f4eb;
       color: #010101;
-      border: 1px solid #010101;
+      border: 1.5px solid #010101;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.45);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -56,10 +57,11 @@ function createStopIcon(sequenceOrder: number, status: string) {
       position: relative;
       width: 26px;
       height: 26px;
-      border-radius: 4px;
-      background: #1a1c1c;
+      border-radius: 6px;
+      background: #1d2022;
       color: #f9f4eb;
       border: 1.5px solid ${borderColor};
+      box-shadow: 0 3px 10px rgba(0,0,0,0.45);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -145,20 +147,20 @@ export function RoutePreviewMap({
   const missingCoordsCount = stops.length - geocodedStops.length;
 
   return (
-    <div className="ruled-box overflow-hidden bg-[var(--bg-surface)]">
-      <div className="px-4 py-3 ruled-bottom flex flex-wrap items-center justify-between gap-2">
+    <div className="surface-panel overflow-hidden">
+      <div className="px-4 py-3.5 bg-[var(--bg-surface-subtle)] flex flex-wrap items-center justify-between gap-2">
         <MonoLabel dotColor={allPoints.length > 0 ? 'green' : 'amber'}>
           {`MAPA DA SEQUÊNCIA (${geocodedStops.length}/${stops.length} LOCALIZADAS)`}
         </MonoLabel>
         <div className="flex items-center gap-3 font-mono-tech text-[10px] text-[var(--fg-muted)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3.5 h-3.5 rounded-[2px] bg-[#f9f4eb] text-[#010101] text-center leading-[14px] font-bold">
+            <span className="inline-block w-3.5 h-3.5 rounded-[3px] bg-[#f9f4eb] text-[#010101] text-center leading-[14px] font-bold">
               B
             </span>
             BASE
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3.5 h-3.5 rounded-[2px] border border-[#f9f4eb] text-[#f9f4eb] text-center leading-[12px]">
+            <span className="inline-block w-3.5 h-3.5 rounded-[3px] border border-[#f9f4eb] text-[#f9f4eb] text-center leading-[12px]">
               1
             </span>
             PARADAS
@@ -184,13 +186,13 @@ export function RoutePreviewMap({
         <div className="h-[380px] lg:h-[440px] w-full relative">
           <MapContainer
             center={allPoints[0] ?? DEFAULT_CENTER}
-            zoom={13}
+            zoom={12}
             scrollWheelZoom={true}
             className="h-full w-full"
           >
             <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
             <FitMapBounds points={allPoints} />
 
@@ -200,7 +202,7 @@ export function RoutePreviewMap({
                 pathOptions={{
                   color: '#f9f4eb',
                   weight: 2.5,
-                  opacity: 0.82,
+                  opacity: 0.85,
                 }}
               />
             )}
@@ -221,7 +223,7 @@ export function RoutePreviewMap({
               <Marker position={[originLat!, originLng!]} icon={baseIcon}>
                 <Popup>
                   <div className="text-xs space-y-1">
-                    <p className="font-mono-tech text-[10px] opacity-70">[ PONTO DE SAÍDA ]</p>
+                    <p className="font-mono-tech text-[10px] opacity-70">PONTO DE SAÍDA</p>
                     <p className="font-semibold">{originAddress}</p>
                   </div>
                 </Popup>
@@ -237,7 +239,7 @@ export function RoutePreviewMap({
                 <Popup>
                   <div className="text-xs space-y-1">
                     <p className="font-mono-tech text-[10px] opacity-70">
-                      [ PARADA #{String(stop.sequenceOrder).padStart(2, '0')} ]
+                      PARADA #{String(stop.sequenceOrder).padStart(2, '0')}
                     </p>
                     <p className="font-semibold">{stop.delivery.recipientName}</p>
                     <p className="opacity-80">{stop.delivery.addressText}</p>
@@ -255,8 +257,8 @@ export function RoutePreviewMap({
       )}
 
       {missingCoordsCount > 0 && (
-        <div className="px-4 py-2.5 ruled-top text-xs text-[#c98a1a] font-mono-tech">
-          [ AVISO ] {missingCoordsCount} parada(s) sem coordenadas não aparecem no mapa, mas
+        <div className="px-4 py-2.5 bg-[#c98a1a]/12 text-xs text-[#e0a236] font-mono-tech">
+          AVISO: {missingCoordsCount} parada(s) sem coordenadas não aparecem no mapa, mas
           continuam listadas na sequência.
         </div>
       )}

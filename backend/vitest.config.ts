@@ -11,7 +11,7 @@ export default defineConfig({
       PORT: '3334',
       DATABASE_URL: 'file:./test.db',
       JWT_SECRET: 'test-secret-controle-rotas-mvp-32-chars-minimum',
-      FRONTEND_URL: 'http://localhost:5173',
+      FRONTEND_URL: 'http://localhost:5174',
       GEOCODING_PROVIDER: 'mock',
       ROUTING_PROVIDER: 'local',
     },

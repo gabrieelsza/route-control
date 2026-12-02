@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Power, Search } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
+import { ErrorState } from '../../components/ui/ErrorDisplay';
 import { Field } from '../../components/ui/Field';
+import { LoadingState } from '../../components/ui/LoadingScreen';
 import { Modal } from '../../components/ui/Modal';
 import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -43,7 +45,7 @@ export function TenantsPage() {
   // Modal Confirmar Suspensão / Reativação
   const [statusTarget, setStatusTarget] = useState<TenantSummaryItem | null>(null);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['platform', 'tenants'],
     queryFn: () => adminService.listTenants(),
   });
@@ -193,10 +195,10 @@ export function TenantsPage() {
       {feedback && (
         <div
           role="status"
-          className={`mb-6 p-3.5 rounded-[4px] border text-sm flex items-center justify-between gap-3 ${
+          className={`mb-6 p-4 rounded-[8px] shadow-[var(--shadow-card)] text-sm flex items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'border-[#2f7d4c]/60 bg-[#2f7d4c]/10 text-[var(--fg-primary)]'
-              : 'border-[#ff0000]/60 bg-[#ff0000]/10 text-[var(--fg-primary)]'
+              ? 'bg-[#2f7d4c]/14 text-[var(--fg-primary)]'
+              : 'bg-[#ff0000]/14 text-[var(--fg-primary)]'
           }`}
         >
           <span>{feedback.text}</span>
@@ -211,7 +213,7 @@ export function TenantsPage() {
       )}
 
       {/* Barra de filtros e contadores */}
-      <div className="pb-4 ruled-bottom flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <section className="surface-panel p-4 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
@@ -224,10 +226,10 @@ export function TenantsPage() {
               key={tab.key}
               type="button"
               onClick={() => setStatusFilter(tab.key)}
-              className={`font-mono-tech text-[11px] h-[36px] px-3 rounded-[4px] border cursor-pointer transition-colors ${
+              className={`font-mono-tech text-[11px] h-[34px] px-3.5 rounded-[4px] cursor-pointer transition-colors ${
                 statusFilter === tab.key
-                  ? 'border-[var(--fg-primary)] text-[var(--fg-primary)] bg-[var(--border-faint)]'
-                  : 'border-[var(--border-rule)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                  : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-surface-elevated)]'
               }`}
             >
               {tab.label}
@@ -242,38 +244,37 @@ export function TenantsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar empresa, CNPJ ou gestor..."
-            className="w-full h-[38px] pl-9 pr-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+            className="w-full h-[40px] pl-9 pr-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
           />
         </div>
-      </div>
+      </section>
 
-      {isLoading && (
-        <p className="py-10 font-mono-tech text-xs text-[var(--fg-muted)]">
-          CARREGANDO EMPRESAS...
-        </p>
+      {(isLoading || (isError && isFetching)) && (
+        <LoadingState
+          label="CARREGANDO EMPRESAS..."
+          description="Consultando empresas cadastradas e seus gestores."
+        />
       )}
 
-      {isError && (
-        <p className="py-10 text-sm text-[#ff0000]">
-          Não foi possível consultar as empresas cadastradas.
-        </p>
+      {isError && !isFetching && (
+        <ErrorState error={error} onRetry={() => refetch()} isRetrying={isFetching} />
       )}
 
       {!isLoading && !isError && filteredTenants.length === 0 && (
-        <div className="py-10 ruled-bottom">
+        <div className="surface-panel p-8 text-center">
           <p className="font-bold text-base">Nenhuma empresa encontrada</p>
-          <p className="mt-1 text-sm text-[var(--fg-muted)]">
+          <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
             Ajuste os filtros ou cadastre uma nova empresa cliente.
           </p>
         </div>
       )}
 
       {!isLoading && !isError && filteredTenants.length > 0 && (
-        <div className="divide-y divide-[var(--border-rule)] ruled-bottom">
+        <div className="space-y-3">
           {filteredTenants.map((tenant) => (
             <div
               key={tenant.id}
-              className="py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center"
+              className="surface-card-interactive p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center"
             >
               <div className="lg:col-span-4 min-w-0">
                 <p className="font-bold text-base truncate">{tenant.name}</p>
@@ -287,8 +288,8 @@ export function TenantsPage() {
                 )}
               </div>
 
-              <div className="lg:col-span-3 min-w-0">
-                <MonoLabel className="mb-1">GESTOR(ES)</MonoLabel>
+              <div className="lg:col-span-3 min-w-0 surface-inset p-3">
+                <MonoLabel className="mb-1 text-[10px]">GESTOR(ES)</MonoLabel>
                 {tenant.managers.length === 0 ? (
                   <p className="text-xs text-[var(--fg-muted)]">Nenhum gestor</p>
                 ) : (
@@ -307,8 +308,10 @@ export function TenantsPage() {
                 )}
               </div>
 
-              <div className="lg:col-span-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
-                {tenant.counts.users} USUÁRIOS • {tenant.counts.routes} ROTAS
+              <div className="lg:col-span-2 font-mono-tech text-[11px] text-[var(--fg-muted)] tabular-nums">
+                <span className="surface-pill inline-block">
+                  {tenant.counts.users} USUÁRIOS • {tenant.counts.routes} ROTAS
+                </span>
               </div>
 
               <div className="lg:col-span-3 flex flex-wrap items-center lg:justify-end gap-2">
@@ -345,8 +348,8 @@ export function TenantsPage() {
         tag="ONBOARDING DE CLIENTE"
         title="NOVA EMPRESA E GESTOR INICIAL"
       >
-        <form onSubmit={handleCreateSubmit} className="space-y-4">
-          <div className="space-y-3 pb-4 ruled-bottom">
+        <form onSubmit={handleCreateSubmit} className="space-y-5">
+          <div className="surface-inset p-4 space-y-3">
             <MonoLabel>DADOS DA EMPRESA</MonoLabel>
             <Field
               id="create-company-name"
@@ -354,7 +357,7 @@ export function TenantsPage() {
               required
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="Ex.: Expressão Logística Ltda"
+              placeholder="Ex.: Planalto Logística DF"
             />
             <Field
               id="create-company-doc"
@@ -368,11 +371,11 @@ export function TenantsPage() {
               label="ENDEREÇO PADRÃO DE PARTIDA (OPCIONAL)"
               value={companyAddress}
               onChange={(e) => setCompanyAddress(e.target.value)}
-              placeholder="Rua, número, bairro - cidade/UF"
+              placeholder="Quadra/Rua, lote, região - Brasília/DF"
             />
           </div>
 
-          <div className="space-y-3">
+          <div className="surface-inset p-4 space-y-3">
             <MonoLabel dotColor="green">GESTOR INICIAL DA EMPRESA</MonoLabel>
             <Field
               id="create-manager-name"
@@ -397,7 +400,7 @@ export function TenantsPage() {
                 label="TELEFONE (OPCIONAL)"
                 value={managerPhone}
                 onChange={(e) => setManagerPhone(e.target.value)}
-                placeholder="(11) 99999-0000"
+                placeholder="(61) 99999-0000"
               />
             </div>
             <Field
@@ -415,13 +418,13 @@ export function TenantsPage() {
           {createError && (
             <div
               role="alert"
-              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+              className="p-3 rounded-[6px] bg-[#ff0000]/12 text-sm text-[#ff3b30]"
             >
               {createError}
             </div>
           )}
 
-          <div className="pt-2 flex items-center justify-end gap-2">
+          <div className="pt-1 flex items-center justify-end gap-2">
             <Button
               type="button"
               variant="outline"
@@ -468,7 +471,7 @@ export function TenantsPage() {
           {editError && (
             <div
               role="alert"
-              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+              className="p-3 rounded-[6px] bg-[#ff0000]/12 text-sm text-[#ff3b30]"
             >
               {editError}
             </div>

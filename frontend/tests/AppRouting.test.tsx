@@ -6,6 +6,7 @@ import { AppRoutes } from '../src/App';
 import { ApiClientError } from '../src/services/apiClient';
 import { authService } from '../src/services/authService';
 import { companyService } from '../src/services/companyService';
+import { dashboardService } from '../src/services/dashboardService';
 
 vi.mock('../src/services/authService', () => ({
   authService: {
@@ -22,6 +23,14 @@ vi.mock('../src/services/companyService', () => ({
     listManagers: vi.fn(),
     createManager: vi.fn(),
     updateManager: vi.fn(),
+  },
+}));
+
+vi.mock('../src/services/dashboardService', () => ({
+  dashboardService: {
+    getToday: vi.fn(),
+    listHistoryRoutes: vi.fn(),
+    getHistoryRouteDetail: vi.fn(),
   },
 }));
 
@@ -95,10 +104,28 @@ describe('Hardening de Rotas e Workspaces — Pacote 2', () => {
       },
     });
 
+    vi.mocked(dashboardService.getToday).mockResolvedValueOnce({
+      date: '2026-11-30',
+      totals: {
+        routesCount: 0,
+        publishedRoutesCount: 0,
+        inProgressRoutesCount: 0,
+        completedRoutesCount: 0,
+        draftRoutesCount: 0,
+        totalDeliveries: 0,
+        completed: 0,
+        pending: 0,
+        failed: 0,
+        completionRate: 0,
+      },
+      byDriver: [],
+      activeRoutes: [],
+    });
+
     renderWithRoute('/admin');
 
     await waitFor(() => {
-      expect(screen.getByText('Gerenciar Motoristas')).toBeInTheDocument();
+      expect(screen.getByText('Planejar Rotas')).toBeInTheDocument();
     });
     expect(screen.queryByText(/EMPRESAS CLIENTES/i)).not.toBeInTheDocument();
   });

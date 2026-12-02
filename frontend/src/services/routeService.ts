@@ -63,6 +63,7 @@ export const routeService = {
   optimizeRoute(routeId: string) {
     return apiRequest<OptimizeRouteResponse>(`/routes/${routeId}/optimize`, {
       method: 'POST',
+      timeoutMs: 20_000,
     });
   },
 

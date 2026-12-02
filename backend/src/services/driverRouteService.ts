@@ -8,6 +8,7 @@ import {
 } from '../schemas/executionSchema.js';
 import { AppError } from '../utils/errors.js';
 import { assertRouteTransition } from '../utils/stateMachine.js';
+import { sseHub } from './sseHub.js';
 
 type DriverRouteRecord = NonNullable<
   Awaited<ReturnType<typeof routeRepository.findOwnedByDriver>>
@@ -151,12 +152,19 @@ export const driverRouteService = {
       'Somente rotas no status Liberada podem ser iniciadas.'
     );
 
+    const startedAt = new Date();
     await prisma.route.update({
       where: { id: route.id },
       data: {
         status: 'IN_PROGRESS',
-        startedAt: new Date(),
+        startedAt,
       },
+    });
+
+    sseHub.publish(tenantId, 'route.started', {
+      routeId: route.id,
+      driverId,
+      startedAt: startedAt.toISOString(),
     });
 
     const refreshed = (await routeRepository.findOwnedByDriver(tenantId, driverId, routeId))!;
@@ -245,6 +253,15 @@ export const driverRouteService = {
       });
     });
 
+    sseHub.publish(tenantId, 'stop.updated', {
+      routeId: route.id,
+      stopId: stop.id,
+      deliveryId: stop.deliveryId,
+      status: 'COMPLETED',
+      driverId,
+      timestamp: now.toISOString(),
+    });
+
     const refreshed = (await routeRepository.findOwnedByDriver(tenantId, driverId, routeId))!;
     return serializeDriverRouteDetail(refreshed);
   },
@@ -324,6 +341,15 @@ export const driverRouteService = {
           notes: executionNotes ?? FAILURE_REASON_LABELS[input.failureReason],
         },
       });
+    });
+
+    sseHub.publish(tenantId, 'stop.updated', {
+      routeId: route.id,
+      stopId: stop.id,
+      deliveryId: stop.deliveryId,
+      status: 'FAILED',
+      driverId,
+      timestamp: now.toISOString(),
     });
 
     const refreshed = (await routeRepository.findOwnedByDriver(tenantId, driverId, routeId))!;
@@ -446,6 +472,15 @@ export const driverRouteService = {
       });
     });
 
+    sseHub.publish(tenantId, 'stop.updated', {
+      routeId: route.id,
+      stopId: stop.id,
+      deliveryId: stop.deliveryId,
+      status: input.targetStatus,
+      driverId,
+      timestamp: now.toISOString(),
+    });
+
     const refreshed = (await routeRepository.findOwnedByDriver(tenantId, driverId, routeId))!;
     return serializeDriverRouteDetail(refreshed);
   },
@@ -531,16 +566,23 @@ export const driverRouteService = {
         });
       }
 
+      const completedAt = new Date();
       await tx.route.update({
         where: { id: route.id },
         data: {
           status: 'COMPLETED',
-          completedAt: new Date(),
+          completedAt,
         },
       });
     });
 
     const refreshed = (await routeRepository.findOwnedByDriver(tenantId, driverId, routeId))!;
+    sseHub.publish(tenantId, 'route.completed', {
+      routeId: route.id,
+      driverId,
+      completedAt: (refreshed.completedAt ?? new Date()).toISOString(),
+    });
+
     return {
       ...serializeDriverRouteDetail(refreshed),
       summary: {

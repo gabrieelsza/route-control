@@ -4,7 +4,9 @@ import { AlertTriangle, Pencil, Plus, Power, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
+import { ErrorState } from '../../components/ui/ErrorDisplay';
 import { Field } from '../../components/ui/Field';
+import { LoadingState } from '../../components/ui/LoadingScreen';
 import { Modal } from '../../components/ui/Modal';
 import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -53,7 +55,7 @@ export function DriversPage() {
   const activeParam =
     statusFilter === 'ALL' ? undefined : statusFilter === 'ACTIVE' ? true : false;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['drivers', { active: activeParam, search }],
     queryFn: () =>
       driverManagementService.listDrivers({
@@ -206,13 +208,13 @@ export function DriversPage() {
       {routesWarning && (
         <div
           role="alert"
-          className="mb-6 p-4 rounded-[4px] border border-[#c98a1a] bg-[#c98a1a]/10 text-[var(--fg-primary)]"
+          className="mb-6 p-4 rounded-[8px] shadow-[var(--shadow-card)] bg-[#c98a1a]/14 text-[var(--fg-primary)]"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-[#c98a1a] shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[#e0a236] shrink-0 mt-0.5" />
               <div>
-                <p className="font-mono-tech text-[11px] text-[#c98a1a]">
+                <p className="font-mono-tech text-[11px] text-[#e0a236]">
                   ATENÇÃO • ROTAS ATIVAS PENDENTES DE REATRIBUIÇÃO
                 </p>
                 <p className="mt-1 text-sm">
@@ -220,12 +222,12 @@ export function DriversPage() {
                   possui {routesWarning.routes.length} rota(s) liberada(s) ou em andamento.
                   Reatribua ou encerre essas rotas para não travar a operação:
                 </p>
-                <ul className="mt-2 space-y-1.5 text-xs font-mono-tech text-[var(--fg-muted)]">
+                <ul className="mt-2.5 space-y-1.5 text-xs font-mono-tech text-[var(--fg-muted)]">
                   {routesWarning.routes.map((route) => (
                     <li key={route.id} className="flex flex-wrap items-center gap-2">
                       <span>
-                        • {route.routeDate} — {route.title} [
-                        {route.status === 'IN_PROGRESS' ? 'EM ANDAMENTO' : 'LIBERADA'}]
+                        • {route.routeDate} — {route.title} •{' '}
+                        {route.status === 'IN_PROGRESS' ? 'EM ANDAMENTO' : 'LIBERADA'}
                       </span>
                       <Link
                         to={`/app/rotas/${route.id}`}
@@ -252,10 +254,10 @@ export function DriversPage() {
       {feedback && (
         <div
           role="status"
-          className={`mb-6 p-3.5 rounded-[4px] border text-sm flex items-center justify-between gap-3 ${
+          className={`mb-6 p-4 rounded-[8px] shadow-[var(--shadow-card)] text-sm flex items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'border-[#2f7d4c]/60 bg-[#2f7d4c]/10'
-              : 'border-[#ff0000]/60 bg-[#ff0000]/10'
+              ? 'bg-[#2f7d4c]/14'
+              : 'bg-[#ff0000]/14'
           }`}
         >
           <span>{feedback.text}</span>
@@ -269,8 +271,8 @@ export function DriversPage() {
         </div>
       )}
 
-      {/* Filtros */}
-      <div className="pb-4 ruled-bottom flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Filtros em painel elevado */}
+      <section className="surface-panel p-4 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
@@ -283,10 +285,10 @@ export function DriversPage() {
               key={tab.key}
               type="button"
               onClick={() => setStatusFilter(tab.key)}
-              className={`font-mono-tech text-[11px] h-[36px] px-3 rounded-[4px] border cursor-pointer transition-colors ${
+              className={`font-mono-tech text-[11px] h-[34px] px-3.5 rounded-[4px] cursor-pointer transition-colors ${
                 statusFilter === tab.key
-                  ? 'border-[var(--fg-primary)] text-[var(--fg-primary)] bg-[var(--border-faint)]'
-                  : 'border-[var(--border-rule)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                  : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-surface-elevated)]'
               }`}
             >
               {tab.label}
@@ -301,46 +303,45 @@ export function DriversPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar nome, e-mail ou veículo..."
-            className="w-full h-[38px] pl-9 pr-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+            className="w-full h-[40px] pl-9 pr-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
           />
         </div>
-      </div>
+      </section>
 
-      {isLoading && (
-        <p className="py-10 font-mono-tech text-xs text-[var(--fg-muted)]">
-          CARREGANDO MOTORISTAS...
-        </p>
+      {(isLoading || (isError && isFetching)) && (
+        <LoadingState
+          label="CARREGANDO MOTORISTAS..."
+          description="Buscando equipe de motoristas e status de acesso."
+        />
       )}
 
-      {isError && (
-        <p className="py-10 text-sm text-[#ff0000]">
-          Não foi possível carregar os motoristas da empresa.
-        </p>
+      {isError && !isFetching && (
+        <ErrorState error={error} onRetry={() => refetch()} isRetrying={isFetching} />
       )}
 
       {!isLoading && !isError && drivers.length === 0 && (
-        <div className="py-10 ruled-bottom">
+        <div className="surface-panel p-8 text-center">
           <p className="font-bold text-base">Nenhum motorista encontrado</p>
-          <p className="mt-1 text-sm text-[var(--fg-muted)]">
+          <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
             Cadastre motoristas ativos para atribuir entregas e rotas.
           </p>
         </div>
       )}
 
       {!isLoading && !isError && drivers.length > 0 && (
-        <div className="divide-y divide-[var(--border-rule)] ruled-bottom">
+        <div className="space-y-3">
           {drivers.map((driver) => (
             <div
               key={driver.id}
-              className="py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center"
+              className="surface-card-interactive p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center"
             >
               <div className="lg:col-span-4 min-w-0">
                 <p className="font-bold text-base truncate">{driver.name}</p>
                 <p className="text-xs text-[var(--fg-muted)] mt-0.5 truncate">{driver.email}</p>
               </div>
 
-              <div className="lg:col-span-3 min-w-0">
-                <MonoLabel className="mb-1">CONTATO / VEÍCULO</MonoLabel>
+              <div className="lg:col-span-3 min-w-0 surface-inset p-3">
+                <MonoLabel className="mb-1 text-[10px]">CONTATO / VEÍCULO</MonoLabel>
                 <p className="text-xs text-[var(--fg-primary)] truncate">
                   {driver.vehicleInfo ?? 'Veículo não informado'}
                 </p>
@@ -349,18 +350,18 @@ export function DriversPage() {
                 </p>
               </div>
 
-              <div className="lg:col-span-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
+              <div className="lg:col-span-2 font-mono-tech text-[11px] text-[var(--fg-muted)] tabular-nums">
                 {driver.counts ? (
-                  <>
+                  <span className="surface-pill inline-block">
                     <span
                       className={
-                        driver.counts.activeRoutes > 0 ? 'text-[#c98a1a]' : undefined
+                        driver.counts.activeRoutes > 0 ? 'text-[#e0a236]' : undefined
                       }
                     >
                       {driver.counts.activeRoutes} ATIVA(S)
                     </span>{' '}
                     • {driver.counts.totalRoutes} TOTAL
-                  </>
+                  </span>
                 ) : (
                   '—'
                 )}
@@ -404,7 +405,7 @@ export function DriversPage() {
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Ex.: Carlos Pereira"
+            placeholder="Ex.: Carlos Henrique"
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field
@@ -421,7 +422,7 @@ export function DriversPage() {
               label="TELEFONE / WHATSAPP"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="(11) 99999-0000"
+              placeholder="(61) 99999-0000"
             />
           </div>
           <Field
@@ -429,7 +430,7 @@ export function DriversPage() {
             label="VEÍCULO E PLACA (OPCIONAL)"
             value={vehicleInfo}
             onChange={(e) => setVehicleInfo(e.target.value)}
-            placeholder="Ex.: Fiat Fiorino Branca • ABC-1D23"
+            placeholder="Ex.: Fiat Fiorino Branca • JHG-4D21"
           />
           <Field
             id="driver-password"
@@ -445,7 +446,7 @@ export function DriversPage() {
           {createError && (
             <div
               role="alert"
-              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+              className="p-3 rounded-[6px] bg-[#ff0000]/12 text-sm text-[#ff3b30]"
             >
               {createError}
             </div>
@@ -507,7 +508,7 @@ export function DriversPage() {
           {editError && (
             <div
               role="alert"
-              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+              className="p-3 rounded-[6px] bg-[#ff0000]/12 text-sm text-[#ff3b30]"
             >
               {editError}
             </div>
@@ -554,7 +555,7 @@ export function DriversPage() {
             </p>
 
             {statusTarget.active && (statusTarget.counts?.activeRoutes ?? 0) > 0 && (
-              <div className="p-3 rounded-[4px] border border-[#c98a1a]/70 bg-[#c98a1a]/10 text-xs text-[var(--fg-primary)]">
+              <div className="p-3.5 rounded-[6px] bg-[#c98a1a]/14 text-xs text-[var(--fg-primary)]">
                 Este motorista possui{' '}
                 <strong>{statusTarget.counts?.activeRoutes} rota(s) ativa(s)</strong> no momento.
                 Após desativar, reatribua ou encerre essas rotas.

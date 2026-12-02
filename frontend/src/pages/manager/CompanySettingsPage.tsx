@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Power } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
+import { ErrorState } from '../../components/ui/ErrorDisplay';
 import { Field } from '../../components/ui/Field';
+import { LoadingState } from '../../components/ui/LoadingScreen';
 import { Modal } from '../../components/ui/Modal';
 import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -198,20 +200,33 @@ export function CompanySettingsPage() {
       subtitle="Defina o endereço padrão de partida (base/depósito) usado na criação de rotas e gerencie os gestores com acesso à operação."
       navItems={MANAGER_NAV_ITEMS}
     >
-      <div className="space-y-10">
+      <div className="space-y-9">
         {/* Seção 1: Dados da Empresa e Endereço Base */}
-        <section className="ruled-box p-6">
-          <div className="pb-4 ruled-bottom">
+        <section className="surface-panel p-6">
+          <div className="pb-2">
             <MonoLabel dotColor="green">BASE OPERACIONAL</MonoLabel>
-            <h2 className="mt-2 text-xl font-bold uppercase">
+            <h2 className="mt-1.5 text-xl font-bold uppercase">
               Dados da Empresa e Ponto de Partida
             </h2>
           </div>
 
-          {companyQuery.isLoading ? (
-            <p className="py-6 font-mono-tech text-xs text-[var(--fg-muted)]">
-              CARREGANDO DADOS DA EMPRESA...
-            </p>
+          {companyQuery.isLoading || (companyQuery.isError && companyQuery.isFetching) ? (
+            <div className="mt-5">
+              <LoadingState
+                label="CARREGANDO DADOS DA EMPRESA..."
+                description="Buscando endereço base e configurações cadastrais."
+                compact
+              />
+            </div>
+          ) : companyQuery.isError ? (
+            <div className="mt-5">
+              <ErrorState
+                error={companyQuery.error}
+                onRetry={() => companyQuery.refetch()}
+                isRetrying={companyQuery.isFetching}
+                compact
+              />
+            </div>
           ) : (
             <form onSubmit={handleCompanySubmit} className="mt-5 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -236,12 +251,12 @@ export function CompanySettingsPage() {
                 label="ENDEREÇO PADRÃO DE PARTIDA (BASE / DEPÓSITO)"
                 value={defaultOriginAddress}
                 onChange={(e) => setDefaultOriginAddress(e.target.value)}
-                placeholder="Ex.: Rua das Flores, 250 - Centro, São Paulo - SP"
+                placeholder="Ex.: Av. Recanto das Emas, Quadra 201, Lote 12 - Recanto das Emas, Brasília - DF"
                 hint="Preenchido automaticamente como ponto de saída ao montar novas rotas e geocodificado ao salvar."
               />
 
               {companyQuery.data?.defaultOriginAddress && (
-                <p className="font-mono-tech text-[11px] text-[var(--fg-muted)]">
+                <p className="font-mono-tech text-[11px] text-[var(--fg-muted)] surface-pill inline-block tabular-nums">
                   {companyQuery.data.defaultOriginLat !== null &&
                   companyQuery.data.defaultOriginLng !== null
                     ? `GEOCODIFICAÇÃO DA BASE: OK (${companyQuery.data.defaultOriginLat.toFixed(4)}, ${companyQuery.data.defaultOriginLng.toFixed(4)})`
@@ -252,10 +267,10 @@ export function CompanySettingsPage() {
               {companyFeedback && (
                 <div
                   role="status"
-                  className={`p-3 rounded-[4px] border text-sm ${
+                  className={`p-3.5 rounded-[6px] text-sm ${
                     companyFeedback.type === 'success'
-                      ? 'border-[#2f7d4c]/60 bg-[#2f7d4c]/10'
-                      : 'border-[#ff0000]/60 bg-[#ff0000]/10'
+                      ? 'bg-[#2f7d4c]/14'
+                      : 'bg-[#ff0000]/14 text-[#ff3b30]'
                   }`}
                 >
                   {companyFeedback.text}
@@ -272,11 +287,11 @@ export function CompanySettingsPage() {
         </section>
 
         {/* Seção 2: Gestores da Empresa */}
-        <section>
-          <div className="pb-4 ruled-bottom flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <MonoLabel>CONTROLE DE ACESSO DA EMPRESA</MonoLabel>
-              <h2 className="mt-2 text-xl font-bold uppercase">
+              <h2 className="mt-1.5 text-xl font-bold uppercase">
                 Gestores ({activeManagersCount} ativo(s))
               </h2>
             </div>
@@ -295,10 +310,10 @@ export function CompanySettingsPage() {
           {managersFeedback && (
             <div
               role="status"
-              className={`mt-4 p-3.5 rounded-[4px] border text-sm flex items-center justify-between gap-3 ${
+              className={`p-4 rounded-[8px] shadow-[var(--shadow-card)] text-sm flex items-center justify-between gap-3 ${
                 managersFeedback.type === 'success'
-                  ? 'border-[#2f7d4c]/60 bg-[#2f7d4c]/10'
-                  : 'border-[#ff0000]/60 bg-[#ff0000]/10'
+                  ? 'bg-[#2f7d4c]/14'
+                  : 'bg-[#ff0000]/14'
               }`}
             >
               <span>{managersFeedback.text}</span>
@@ -312,14 +327,25 @@ export function CompanySettingsPage() {
             </div>
           )}
 
-          {managersQuery.isLoading && (
-            <p className="py-8 font-mono-tech text-xs text-[var(--fg-muted)]">
-              CARREGANDO GESTORES...
-            </p>
+          {(managersQuery.isLoading || (managersQuery.isError && managersQuery.isFetching)) && (
+            <LoadingState
+              label="CARREGANDO GESTORES..."
+              description="Consultando usuários gestores ativos na empresa."
+              compact
+            />
           )}
 
-          {!managersQuery.isLoading && (
-            <div className="divide-y divide-[var(--border-rule)] ruled-bottom">
+          {managersQuery.isError && !managersQuery.isFetching && (
+            <ErrorState
+              error={managersQuery.error}
+              onRetry={() => managersQuery.refetch()}
+              isRetrying={managersQuery.isFetching}
+              compact
+            />
+          )}
+
+          {!managersQuery.isLoading && !managersQuery.isError && (
+            <div className="space-y-3">
               {managers.map((manager) => {
                 const isLastActive = manager.active && activeManagersCount <= 1;
                 const isCurrentUser = manager.id === currentUser?.id;
@@ -327,13 +353,13 @@ export function CompanySettingsPage() {
                 return (
                   <div
                     key={manager.id}
-                    className="py-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
+                    className="surface-card-interactive p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
                   >
                     <div className="md:col-span-5 min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="font-bold text-base truncate">{manager.name}</p>
                         {isCurrentUser && (
-                          <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-muted)]">
+                          <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
                             VOCÊ
                           </span>
                         )}
@@ -423,7 +449,7 @@ export function CompanySettingsPage() {
             label="TELEFONE (OPCIONAL)"
             value={newPhone}
             onChange={(e) => setNewPhone(e.target.value)}
-            placeholder="(11) 99999-0000"
+            placeholder="(61) 99999-0000"
           />
           <Field
             id="new-manager-password"
@@ -439,7 +465,7 @@ export function CompanySettingsPage() {
           {createError && (
             <div
               role="alert"
-              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+              className="p-3 rounded-[6px] bg-[#ff0000]/12 text-sm text-[#ff3b30]"
             >
               {createError}
             </div>
@@ -503,7 +529,7 @@ export function CompanySettingsPage() {
           {editError && (
             <div
               role="alert"
-              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+              className="p-3 rounded-[6px] bg-[#ff0000]/12 text-sm text-[#ff3b30]"
             >
               {editError}
             </div>

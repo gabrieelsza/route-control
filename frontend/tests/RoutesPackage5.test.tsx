@@ -355,7 +355,7 @@ describe('Pacote 5 — Gestão de Imprevistos em Rota Ativa (RF-011, RN-011, RN-
 
     // Parada concluída aparece travada com autoria original e sem botão de remover
     await waitFor(() => {
-      expect(screen.getByText('[ TRAVADA ]')).toBeInTheDocument();
+      expect(screen.getByText('TRAVADA')).toBeInTheDocument();
       expect(screen.getByText(/CONCLUÍDA POR Carlos Henrique/i)).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: /Remover parada 1 da rota/i })).not.toBeInTheDocument();

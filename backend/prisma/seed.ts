@@ -54,26 +54,30 @@ async function main(): Promise<void> {
     },
   });
 
-  // 2. Empresa-Piloto: Messias Entregas (Piloto)
-  const pilotOrigin = 'Av. Paulista, 1000 - Bela Vista, São Paulo - SP';
+  // 2. Empresa-Piloto: Messias Entregas (Piloto) — Base no Recanto das Emas, Brasília/DF
+  const pilotOrigin =
+    'Av. Recanto das Emas, Quadra 201, Lote 12 - Recanto das Emas, Brasília - DF, 72610-125';
+  const pilotOriginLat = -15.904;
+  const pilotOriginLng = -48.0738;
+
   const pilotTenant = await prisma.tenant.upsert({
     where: { id: 'tenant-messias-piloto' },
     update: {
-      name: 'Messias Entregas (Piloto)',
+      name: 'Messias Entregas — Brasília DF',
       document: '12.345.678/0001-90',
       status: 'ACTIVE',
       defaultOriginAddress: pilotOrigin,
-      defaultOriginLat: -23.5649,
-      defaultOriginLng: -46.652,
+      defaultOriginLat: pilotOriginLat,
+      defaultOriginLng: pilotOriginLng,
     },
     create: {
       id: 'tenant-messias-piloto',
-      name: 'Messias Entregas (Piloto)',
+      name: 'Messias Entregas — Brasília DF',
       document: '12.345.678/0001-90',
       status: 'ACTIVE',
       defaultOriginAddress: pilotOrigin,
-      defaultOriginLat: -23.5649,
-      defaultOriginLng: -46.652,
+      defaultOriginLat: pilotOriginLat,
+      defaultOriginLng: pilotOriginLng,
     },
   });
 
@@ -82,7 +86,7 @@ async function main(): Promise<void> {
     where: { email: 'messias@piloto.local' },
     update: {
       name: 'Messias Silva',
-      phone: '(11) 99999-0001',
+      phone: '(61) 99999-0001',
       role: 'MANAGER',
       active: true,
       tenantId: pilotTenant.id,
@@ -92,22 +96,22 @@ async function main(): Promise<void> {
       tenantId: pilotTenant.id,
       name: 'Messias Silva',
       email: 'messias@piloto.local',
-      phone: '(11) 99999-0001',
+      phone: '(61) 99999-0001',
       passwordHash: managerHash,
       role: 'MANAGER',
       active: true,
     },
   });
 
-  // 4. Dois Motoristas Ativos
+  // 4. Dois Motoristas Ativos em Brasília/DF
   const driverCarlos = await prisma.user.upsert({
     where: { email: 'carlos@piloto.local' },
     update: {
       name: 'Carlos Henrique',
-      phone: '(11) 98888-1001',
+      phone: '(61) 98888-1001',
       role: 'DRIVER',
       active: true,
-      vehicleInfo: 'Fiat Fiorino — ABC-1D23',
+      vehicleInfo: 'Fiat Fiorino — JHG-1D23 (DF)',
       tenantId: pilotTenant.id,
     },
     create: {
@@ -115,11 +119,11 @@ async function main(): Promise<void> {
       tenantId: pilotTenant.id,
       name: 'Carlos Henrique',
       email: 'carlos@piloto.local',
-      phone: '(11) 98888-1001',
+      phone: '(61) 98888-1001',
       passwordHash: driverHash,
       role: 'DRIVER',
       active: true,
-      vehicleInfo: 'Fiat Fiorino — ABC-1D23',
+      vehicleInfo: 'Fiat Fiorino — JHG-1D23 (DF)',
     },
   });
 
@@ -127,10 +131,10 @@ async function main(): Promise<void> {
     where: { email: 'joao@piloto.local' },
     update: {
       name: 'João Pedro',
-      phone: '(11) 98888-1002',
+      phone: '(61) 98888-1002',
       role: 'DRIVER',
       active: true,
-      vehicleInfo: 'Honda CG 160 Cargo — XYZ-9K88',
+      vehicleInfo: 'Renault Kangoo — JKP-9K88 (DF)',
       tenantId: pilotTenant.id,
     },
     create: {
@@ -138,245 +142,277 @@ async function main(): Promise<void> {
       tenantId: pilotTenant.id,
       name: 'João Pedro',
       email: 'joao@piloto.local',
-      phone: '(11) 98888-1002',
+      phone: '(61) 98888-1002',
       passwordHash: driverHash,
       role: 'DRIVER',
       active: true,
-      vehicleInfo: 'Honda CG 160 Cargo — XYZ-9K88',
+      vehicleInfo: 'Renault Kangoo — JKP-9K88 (DF)',
     },
   });
 
   const today = getTodayDateString();
   const yesterday = getYesterdayDateString();
 
-  // 5. Rota Publicada pronta para teste imediato (Carlos)
-  const publishedRoute = await prisma.route.upsert({
-    where: { id: 'route-piloto-manha-01' },
-    update: {
-      title: 'Rota Manhã — Centro / Jardins',
-      routeDate: today,
-      status: 'PUBLISHED',
-      driverId: driverCarlos.id,
-    },
-    create: {
-      id: 'route-piloto-manha-01',
+  // Limpa rotas/paradas/entregas legadas da empresa piloto para garantir consistência 100% Brasília/Sabin
+  await prisma.deliveryStatusLog.deleteMany({ where: { tenantId: pilotTenant.id } });
+  await prisma.routeStop.deleteMany({ where: { tenantId: pilotTenant.id } });
+  await prisma.delivery.deleteMany({ where: { tenantId: pilotTenant.id } });
+  await prisma.route.deleteMany({ where: { tenantId: pilotTenant.id } });
+
+  // 5. Rota Principal Publicada (Saindo do Recanto das Emas → 7 Unidades Sabin em Brasília/DF)
+  const publishedRoute = await prisma.route.create({
+    data: {
+      id: 'route-sabin-bsb-01',
       tenantId: pilotTenant.id,
       driverId: driverCarlos.id,
-      title: 'Rota Manhã — Centro / Jardins',
+      title: 'Rota Sabin Brasília — Saída Recanto das Emas (7 Unidades)',
       routeDate: today,
       status: 'PUBLISHED',
       originAddress: pilotOrigin,
-      originLat: -23.5649,
-      originLng: -46.652,
+      originLat: pilotOriginLat,
+      originLng: pilotOriginLng,
       returnToBase: false,
-      estimatedDistanceMeters: 11400,
-      estimatedDurationSeconds: 2100,
-      baselineDistanceMeters: 13800,
-      estimatedSavingsMeters: 2400,
+      estimatedDistanceMeters: 48700,
+      estimatedDurationSeconds: 5520,
+      baselineDistanceMeters: 57200,
+      estimatedSavingsMeters: 8500,
       publishedAt: new Date(),
     },
   });
 
-  // 6. Rota em Rascunho (não deve aparecer para o motorista — valida RN-009)
-  const draftRoute = await prisma.route.upsert({
-    where: { id: 'route-piloto-tarde-draft' },
-    update: {
-      title: 'Rota Tarde — Vila Mariana (Rascunho)',
-      routeDate: today,
-      status: 'DRAFT',
-      driverId: driverCarlos.id,
-    },
-    create: {
-      id: 'route-piloto-tarde-draft',
+  // 6. Rota em Rascunho (Tarde — Lago Sul / SAAN, não visível ao motorista — valida RN-009)
+  const draftRoute = await prisma.route.create({
+    data: {
+      id: 'route-sabin-bsb-draft',
       tenantId: pilotTenant.id,
       driverId: driverCarlos.id,
-      title: 'Rota Tarde — Vila Mariana (Rascunho)',
+      title: 'Rota Tarde — Sabin Lago Sul e Matriz SAAN (Rascunho)',
       routeDate: today,
       status: 'DRAFT',
       originAddress: pilotOrigin,
-      originLat: -23.5649,
-      originLng: -46.652,
+      originLat: pilotOriginLat,
+      originLng: pilotOriginLng,
       returnToBase: true,
+      estimatedDistanceMeters: 52400,
+      estimatedDurationSeconds: 5880,
+      baselineDistanceMeters: 56100,
+      estimatedSavingsMeters: 3700,
     },
   });
 
-  // 7. Rota Histórica Concluída (João — ontem)
-  const completedRoute = await prisma.route.upsert({
-    where: { id: 'route-piloto-historico-01' },
-    update: {
-      title: 'Rota Expressa — Pinheiros',
-      routeDate: yesterday,
-      status: 'COMPLETED',
-      driverId: driverJoao.id,
-    },
-    create: {
-      id: 'route-piloto-historico-01',
+  // 7. Rota Histórica Concluída (João — ontem, saindo do Recanto das Emas)
+  const completedRoute = await prisma.route.create({
+    data: {
+      id: 'route-sabin-bsb-hist-01',
       tenantId: pilotTenant.id,
       driverId: driverJoao.id,
-      title: 'Rota Expressa — Pinheiros',
+      title: 'Rota Sabin — Asa Sul / Asa Norte (Concluída)',
       routeDate: yesterday,
       status: 'COMPLETED',
       originAddress: pilotOrigin,
-      originLat: -23.5649,
-      originLng: -46.652,
+      originLat: pilotOriginLat,
+      originLng: pilotOriginLng,
       returnToBase: false,
-      estimatedDistanceMeters: 8600,
-      estimatedDurationSeconds: 1620,
-      baselineDistanceMeters: 9900,
-      estimatedSavingsMeters: 1300,
+      estimatedDistanceMeters: 43200,
+      estimatedDurationSeconds: 4920,
+      baselineDistanceMeters: 48600,
+      estimatedSavingsMeters: 5400,
       publishedAt: new Date(Date.now() - 86400000),
       startedAt: new Date(Date.now() - 82800000),
-      completedAt: new Date(Date.now() - 79200000),
+      completedAt: new Date(Date.now() - 75600000),
     },
   });
 
-  // 8. 12 Entregas Fictícias Realistas (4 na rota publicada, 2 em rascunho, 3 histórico, 3 pendentes livres)
+  // 8. Entregas Reais em Brasília/DF:
+  //    - 7 unidades reais do Sabin na rota principal saindo do Recanto das Emas
+  //    - 2 unidades reais do Sabin no rascunho da tarde
+  //    - 3 entregas reais do Sabin no histórico de ontem
+  //    - 3 entregas pendentes livres (pool disponível em Brasília/DF)
   const deliveriesSeed = [
-    // Na rota publicada (IN_ROUTE)
+    // === 7 UNIDADES SABIN NA ROTA PRINCIPAL (SAÍDA RECANTO DAS EMAS) ===
     {
-      id: 'del-piloto-01',
-      recipientName: 'Padaria Bela Vista',
-      recipientPhone: '(11) 3251-1010',
-      addressText: 'Rua Frei Caneca, 512 - Consolação, São Paulo - SP',
-      lat: -23.5542,
-      lng: -46.6531,
-      orderCode: 'PED-1001',
-      notes: 'Entregar na porta lateral de carga.',
+      id: 'del-sabin-01',
+      recipientName: 'Sabin — Taguatinga Sul (Pistão Sul)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'QSA 02, Lote 17 - Taguatinga Sul, Brasília - DF, 72015-020',
+      lat: -15.8373,
+      lng: -48.0547,
+      orderCode: 'SAB-1001',
+      notes: 'Malote de insumos laboratoriais — entregar na recepção técnica.',
       status: 'IN_ROUTE',
       currentRouteId: publishedRoute.id,
     },
     {
-      id: 'del-piloto-02',
-      recipientName: 'Farmácia Jardins Sul',
-      recipientPhone: '(11) 3082-2244',
-      addressText: 'Rua Augusta, 2150 - Cerqueira César, São Paulo - SP',
-      lat: -23.5618,
-      lng: -46.6625,
-      orderCode: 'PED-1002',
-      notes: 'Procurar por Fernanda no balcão.',
+      id: 'del-sabin-02',
+      recipientName: 'Sabin — Águas Claras Shopping',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'Av. das Araucárias, 1835/2005 - Águas Claras, Brasília - DF, 71936-250',
+      lat: -15.8414,
+      lng: -48.0233,
+      orderCode: 'SAB-1002',
+      notes: 'Acesso pela doca lateral do shopping. Procurar supervisora Ana.',
       status: 'IN_ROUTE',
       currentRouteId: publishedRoute.id,
     },
     {
-      id: 'del-piloto-03',
-      recipientName: 'Mercado São José',
-      recipientPhone: '(11) 3885-4411',
-      addressText: 'Alameda Lorena, 840 - Jardim Paulista, São Paulo - SP',
-      lat: -23.5683,
-      lng: -46.6641,
-      orderCode: 'PED-1003',
-      notes: null,
+      id: 'del-sabin-03',
+      recipientName: 'Sabin — Sudoeste (Espaço 105)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'CLSW 105, Bloco A, Loja 02 - Sudoeste, Brasília - DF, 70670-511',
+      lat: -15.8067,
+      lng: -47.9333,
+      orderCode: 'SAB-1003',
+      notes: 'Caixa térmica lacrada — manter em temperatura ambiente controlada.',
       status: 'IN_ROUTE',
       currentRouteId: publishedRoute.id,
     },
     {
-      id: 'del-piloto-04',
-      recipientName: 'Clínica Vida Plena',
-      recipientPhone: '(11) 3284-7788',
-      addressText: 'Av. Brigadeiro Luís Antônio, 2720 - Jardim Paulista, São Paulo - SP',
-      lat: -23.5735,
-      lng: -46.6548,
-      orderCode: 'PED-1004',
-      notes: 'Recepção térreo — caixa frágil.',
+      id: 'del-sabin-04',
+      recipientName: 'Sabin — Asa Sul (Centro Clínico Sul)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SHLS 716, Conjunto L, Bloco 2, Térreo - Asa Sul, Brasília - DF, 70390-700',
+      lat: -15.8265,
+      lng: -47.9283,
+      orderCode: 'SAB-1004',
+      notes: 'Bloco 2 térreo — protocolo assinado na triagem.',
       status: 'IN_ROUTE',
       currentRouteId: publishedRoute.id,
     },
-    // Na rota em rascunho (PENDING alocada em draftRoute)
     {
-      id: 'del-piloto-05',
-      recipientName: 'Papelaria Central Vila Mariana',
-      recipientPhone: '(11) 5571-3030',
-      addressText: 'Rua Domingos de Morais, 1810 - Vila Mariana, São Paulo - SP',
-      lat: -23.5892,
-      lng: -46.6347,
-      orderCode: 'PED-1005',
-      notes: 'Horário comercial até 17h.',
+      id: 'del-sabin-05',
+      recipientName: 'Sabin — Asa Norte (Brasília Shopping)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SCN Quadra 5, Bloco A, Torre Sul, Sala 101 - Asa Norte, Brasília - DF, 70715-900',
+      lat: -15.7866,
+      lng: -47.8893,
+      orderCode: 'SAB-1005',
+      notes: 'Torre Sul, 1º andar — identificação na portaria empresarial.',
+      status: 'IN_ROUTE',
+      currentRouteId: publishedRoute.id,
+    },
+    {
+      id: 'del-sabin-06',
+      recipientName: 'Sabin — Asa Norte (Ed. Carlton Center 516)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SEPN 516, Bloco E, Térreo, Loja 74 - Asa Norte, Brasília - DF, 70770-525',
+      lat: -15.739,
+      lng: -47.8985,
+      orderCode: 'SAB-1006',
+      notes: 'Entrega de kits de coleta — balcão de apoio administrativo.',
+      status: 'IN_ROUTE',
+      currentRouteId: publishedRoute.id,
+    },
+    {
+      id: 'del-sabin-07',
+      recipientName: 'Sabin — Lago Norte (Shopping Iguatemi)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SHIN CA 4, Bloco A, 1º Piso, Sala 101 - Lago Norte, Brasília - DF, 71503-504',
+      lat: -15.7325,
+      lng: -47.8897,
+      orderCode: 'SAB-1007',
+      notes: 'Última parada do circuito Sabin — retirar malote de retorno.',
+      status: 'IN_ROUTE',
+      currentRouteId: publishedRoute.id,
+    },
+
+    // === ROTA EM RASCUNHO (TARDE — SABIN LAGO SUL + MATRIZ SAAN) ===
+    {
+      id: 'del-sabin-08',
+      recipientName: 'Sabin — Lago Sul (Dom Bosco)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SMDB Conjunto 12, Bloco B, Lojas 01 a 06 - Lago Sul, Brasília - DF, 71680-120',
+      lat: -15.8618,
+      lng: -47.8347,
+      orderCode: 'SAB-1008',
+      notes: 'Comércio do OBA — entrega programada para o turno da tarde.',
       status: 'PENDING',
       currentRouteId: draftRoute.id,
     },
     {
-      id: 'del-piloto-06',
-      recipientName: 'Oficina AutoPrime',
-      recipientPhone: '(11) 5549-9090',
-      addressText: 'Rua Vergueiro, 2940 - Vila Mariana, São Paulo - SP',
-      lat: -23.5914,
-      lng: -46.6368,
-      orderCode: 'PED-1006',
-      notes: null,
+      id: 'del-sabin-09',
+      recipientName: 'Sabin — Matriz Administrativa (SAAN)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SAAN Quadra 3, Lotes 165 e 245, Zona Industrial - Brasília - DF, 70632-300',
+      lat: -15.7641,
+      lng: -47.9347,
+      orderCode: 'SAB-1009',
+      notes: 'Almoxarifado central — recebimento até 17h30.',
       status: 'PENDING',
       currentRouteId: draftRoute.id,
     },
-    // Histórico (2 concluídas, 1 não realizada para reagendamento)
+
+    // === HISTÓRICO DE ONTEM (2 CONCLUÍDAS, 1 NÃO REALIZADA PARA REAGENDAMENTO) ===
     {
-      id: 'del-piloto-07',
-      recipientName: 'Café Pinheiros Artesanal',
-      recipientPhone: '(11) 3031-5151',
-      addressText: 'Rua dos Pinheiros, 620 - Pinheiros, São Paulo - SP',
-      lat: -23.5664,
-      lng: -46.6821,
-      orderCode: 'PED-0991',
+      id: 'del-sabin-10',
+      recipientName: 'Sabin — Asa Sul (Centro Executivo 914)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SEPS 714/914 Sul, Sala 59, Térreo - Asa Sul, Brasília - DF, 70390-145',
+      lat: -15.8223,
+      lng: -47.9251,
+      orderCode: 'SAB-0991',
       notes: null,
       status: 'COMPLETED',
       currentRouteId: null,
     },
     {
-      id: 'del-piloto-08',
-      recipientName: 'Livraria Horizonte',
-      recipientPhone: '(11) 3814-6262',
-      addressText: 'Rua Teodoro Sampaio, 1450 - Pinheiros, São Paulo - SP',
-      lat: -23.5612,
-      lng: -46.6845,
-      orderCode: 'PED-0992',
+      id: 'del-sabin-11',
+      recipientName: 'Sabin — Asa Norte (Plaza Norte 110/111)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SHCN EQ 110/111, Bloco A, Loja 18 - Asa Norte, Brasília - DF, 70753-400',
+      lat: -15.7545,
+      lng: -47.8878,
+      orderCode: 'SAB-0992',
       notes: null,
       status: 'COMPLETED',
       currentRouteId: null,
     },
     {
-      id: 'del-piloto-09',
-      recipientName: 'Restaurante Sabor da Vila',
-      recipientPhone: '(11) 3819-7373',
-      addressText: 'Rua Fradique Coutinho, 980 - Pinheiros, São Paulo - SP',
-      lat: -23.5597,
-      lng: -46.6901,
-      orderCode: 'PED-0993',
-      notes: 'Tentar entregar antes das 11h30.',
+      id: 'del-sabin-12',
+      recipientName: 'Sabin — Águas Claras (Felicittá Shopping)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'Rua 36 Norte, Lote 5, Lojas 21 e 22 - Águas Claras, Brasília - DF, 71919-180',
+      lat: -15.8342,
+      lng: -48.0188,
+      orderCode: 'SAB-0993',
+      notes: 'Tentar entrega antes das 16h30 na recepção de apoio.',
       status: 'FAILED',
       currentRouteId: null,
     },
-    // Pendentes livres (pool disponível)
+
+    // === PENDENTES LIVRES (POOL DISPONÍVEL EM BRASÍLIA/DF) ===
     {
-      id: 'del-piloto-10',
-      recipientName: 'Pet Shop Amigo Fiel',
-      recipientPhone: '(11) 3862-1212',
-      addressText: 'Rua Cardoso de Almeida, 720 - Perdizes, São Paulo - SP',
-      lat: -23.5396,
-      lng: -46.6712,
-      orderCode: 'PED-1007',
-      notes: '2 sacos de ração 15kg.',
+      id: 'del-sabin-13',
+      recipientName: 'Sabin — Taguatinga Norte (Ed. Prime)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'Setor C Norte, Área Especial, Lotes 01 a 12 - Taguatinga Norte, Brasília - DF, 72115-700',
+      lat: -15.8148,
+      lng: -48.0628,
+      orderCode: 'SAB-1010',
+      notes: 'Próximo ao Hospital Anchieta — 2 caixas de papelaria.',
       status: 'PENDING',
       currentRouteId: null,
     },
     {
-      id: 'del-piloto-11',
-      recipientName: 'Estúdio Forma & Design',
-      recipientPhone: '(11) 3661-4545',
-      addressText: 'Av. Angélica, 1996 - Higienópolis, São Paulo - SP',
-      lat: -23.5491,
-      lng: -46.6584,
-      orderCode: 'PED-1008',
-      notes: 'Portaria recebe com assinatura.',
+      id: 'del-sabin-14',
+      recipientName: 'Sabin — Asa Norte (708/709 Norte)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SCRN EQ 708/709, Bloco D, Loja 11 - Asa Norte, Brasília - DF, 70740-780',
+      lat: -15.7634,
+      lng: -47.8939,
+      orderCode: 'SAB-1011',
+      notes: 'Conferir guia de remessa na entrega.',
       status: 'PENDING',
       currentRouteId: null,
     },
     {
-      id: 'del-piloto-12',
-      recipientName: 'Distribuidora Ponto Certo',
-      recipientPhone: '(11) 3227-8989',
-      addressText: 'Rua Santa Ifigênia, 420 - Centro, São Paulo - SP',
-      lat: -23.5405,
-      lng: -46.6382,
-      orderCode: 'PED-1009',
-      notes: 'Ligar 10 min antes.',
+      id: 'del-sabin-15',
+      recipientName: 'Sabin — Lago Sul (Hospital Daher)',
+      recipientPhone: '(61) 3329-8000',
+      addressText: 'SHIS QI 7, Área Especial F - Lago Sul, Brasília - DF, 71615-660',
+      lat: -15.8477,
+      lng: -47.8824,
+      orderCode: 'SAB-1012',
+      notes: 'Unidade intra-hospitalar — entrada de fornecedores.',
       status: 'PENDING',
       currentRouteId: null,
     },
@@ -384,21 +420,8 @@ async function main(): Promise<void> {
 
   for (const d of deliveriesSeed) {
     const normalized = normalizeAddress(d.addressText);
-    await prisma.delivery.upsert({
-      where: { id: d.id },
-      update: {
-        recipientName: d.recipientName,
-        recipientPhone: d.recipientPhone,
-        addressText: d.addressText,
-        addressNormalized: normalized,
-        lat: d.lat,
-        lng: d.lng,
-        orderCode: d.orderCode,
-        notes: d.notes,
-        status: d.status,
-        currentRouteId: d.currentRouteId,
-      },
-      create: {
+    await prisma.delivery.create({
+      data: {
         id: d.id,
         tenantId: pilotTenant.id,
         recipientName: d.recipientName,
@@ -427,15 +450,33 @@ async function main(): Promise<void> {
     });
   }
 
-  // Paradas da rota publicada
-  const publishedStops = ['del-piloto-01', 'del-piloto-02', 'del-piloto-03', 'del-piloto-04'];
+  // Cache da origem no Recanto das Emas
+  await prisma.geocodeCache.upsert({
+    where: { addressNormalized: normalizeAddress(pilotOrigin) },
+    update: { formattedAddress: pilotOrigin, lat: pilotOriginLat, lng: pilotOriginLng, provider: 'OSM' },
+    create: {
+      addressNormalized: normalizeAddress(pilotOrigin),
+      formattedAddress: pilotOrigin,
+      lat: pilotOriginLat,
+      lng: pilotOriginLng,
+      provider: 'OSM',
+    },
+  });
+
+  // Paradas da rota publicada (7 unidades do Sabin em sequência geográfica a partir do Recanto das Emas)
+  const publishedStops = [
+    'del-sabin-01',
+    'del-sabin-02',
+    'del-sabin-03',
+    'del-sabin-04',
+    'del-sabin-05',
+    'del-sabin-06',
+    'del-sabin-07',
+  ];
   for (let i = 0; i < publishedStops.length; i++) {
-    const stopId = `stop-pub-0${i + 1}`;
-    await prisma.routeStop.upsert({
-      where: { id: stopId },
-      update: { sequenceOrder: i + 1 },
-      create: {
-        id: stopId,
+    await prisma.routeStop.create({
+      data: {
+        id: `stop-sabin-pub-0${i + 1}`,
         tenantId: pilotTenant.id,
         routeId: publishedRoute.id,
         deliveryId: publishedStops[i],
@@ -446,14 +487,11 @@ async function main(): Promise<void> {
   }
 
   // Paradas da rota rascunho
-  const draftStops = ['del-piloto-05', 'del-piloto-06'];
+  const draftStops = ['del-sabin-08', 'del-sabin-09'];
   for (let i = 0; i < draftStops.length; i++) {
-    const stopId = `stop-draft-0${i + 1}`;
-    await prisma.routeStop.upsert({
-      where: { id: stopId },
-      update: { sequenceOrder: i + 1 },
-      create: {
-        id: stopId,
+    await prisma.routeStop.create({
+      data: {
+        id: `stop-sabin-draft-0${i + 1}`,
         tenantId: pilotTenant.id,
         routeId: draftRoute.id,
         deliveryId: draftStops[i],
@@ -466,39 +504,37 @@ async function main(): Promise<void> {
   // Paradas da rota histórica concluída
   const historicStops = [
     {
-      id: 'stop-hist-01',
-      deliveryId: 'del-piloto-07',
+      id: 'stop-sabin-hist-01',
+      deliveryId: 'del-sabin-10',
       order: 1,
       status: 'COMPLETED',
-      receiverName: 'Juliana (Caixa)',
+      receiverName: 'Patrícia (Recepção 914 Sul)',
       failureReason: null,
       executionNotes: 'Entregue sem intercorrências.',
     },
     {
-      id: 'stop-hist-02',
-      deliveryId: 'del-piloto-08',
+      id: 'stop-sabin-hist-02',
+      deliveryId: 'del-sabin-11',
       order: 2,
       status: 'COMPLETED',
-      receiverName: 'Marcos',
+      receiverName: 'Ricardo (Coordenação 110 Norte)',
       failureReason: null,
       executionNotes: null,
     },
     {
-      id: 'stop-hist-03',
-      deliveryId: 'del-piloto-09',
+      id: 'stop-sabin-hist-03',
+      deliveryId: 'del-sabin-12',
       order: 3,
       status: 'FAILED',
       receiverName: null,
       failureReason: 'ESTABLISHMENT_CLOSED',
-      executionNotes: 'Porta fechada às 15h40.',
+      executionNotes: 'Setor de recebimento encerrado às 16h35.',
     },
   ];
 
   for (const s of historicStops) {
-    await prisma.routeStop.upsert({
-      where: { id: s.id },
-      update: { sequenceOrder: s.order },
-      create: {
+    await prisma.routeStop.create({
+      data: {
         id: s.id,
         tenantId: pilotTenant.id,
         routeId: completedRoute.id,
@@ -515,28 +551,28 @@ async function main(): Promise<void> {
   }
 
   // Log de auditoria exemplo na entrega com falha
-  await prisma.deliveryStatusLog.upsert({
-    where: { id: 'log-hist-03' },
-    update: {},
-    create: {
-      id: 'log-hist-03',
+  await prisma.deliveryStatusLog.create({
+    data: {
+      id: 'log-sabin-hist-03',
       tenantId: pilotTenant.id,
-      deliveryId: 'del-piloto-09',
+      deliveryId: 'del-sabin-12',
       routeId: completedRoute.id,
-      routeStopId: 'stop-hist-03',
+      routeStopId: 'stop-sabin-hist-03',
       changedByUserId: driverJoao.id,
       previousStatus: 'IN_ROUTE',
       newStatus: 'FAILED',
       reason: 'ESTABLISHMENT_CLOSED',
-      notes: 'Porta fechada às 15h40.',
+      notes: 'Setor de recebimento encerrado às 16h35.',
     },
   });
 
-  console.log('Seed executado com sucesso:', {
+  console.log('Seed Brasília/Sabin executado com sucesso:', {
     superAdmin: 'admin@rotas.local',
     tenant: pilotTenant.name,
+    origin: pilotOrigin,
     manager: manager.email,
     drivers: [driverCarlos.email, driverJoao.email],
+    publishedRouteStops: publishedStops.length,
     deliveriesCount: deliveriesSeed.length,
   });
 }

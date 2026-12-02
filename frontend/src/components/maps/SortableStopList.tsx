@@ -72,10 +72,10 @@ function SortableStopRow({
       ref={setNodeRef}
       style={style}
       data-testid={`route-stop-row-${stop.id}`}
-      className={`py-3.5 px-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+      className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
         isDragging
-          ? 'bg-[var(--bg-surface)] border border-[var(--fg-primary)] rounded-[4px]'
-          : 'hover:bg-[var(--border-faint)]'
+          ? 'surface-card bg-[var(--bg-surface-elevated)] shadow-[var(--shadow-card-hover)] ring-1 ring-[var(--fg-primary)]/40'
+          : 'surface-card-interactive'
       }`}
     >
       <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -84,7 +84,7 @@ function SortableStopRow({
           {isLocked ? (
             <span
               title="Parada concluída — posição travada"
-              className="w-[28px] h-[28px] rounded-[4px] border border-[#2f7d4c]/50 inline-flex items-center justify-center text-[#2f7d4c]"
+              className="w-[30px] h-[30px] rounded-[4px] bg-[#2f7d4c]/14 inline-flex items-center justify-center text-[#4caf71]"
             >
               <Lock className="w-3.5 h-3.5" />
             </span>
@@ -93,7 +93,7 @@ function SortableStopRow({
               type="button"
               disabled={isBusy}
               aria-label={`Arrastar parada ${stop.sequenceOrder} (${stop.delivery.recipientName})`}
-              className="w-[28px] h-[28px] rounded-[4px] border border-[var(--border-rule)] inline-flex items-center justify-center text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-grab active:cursor-grabbing disabled:opacity-40"
+              className="w-[30px] h-[30px] rounded-[4px] bg-[var(--bg-surface-subtle)] inline-flex items-center justify-center text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-grab active:cursor-grabbing disabled:opacity-40"
               {...attributes}
               {...listeners}
             >
@@ -103,7 +103,7 @@ function SortableStopRow({
         </div>
 
         {/* Número da sequência */}
-        <div className="w-[34px] h-[34px] rounded-[4px] border border-[var(--border-rule)] bg-[var(--bg-surface)] shrink-0 flex items-center justify-center font-mono-tech text-xs font-bold text-[var(--fg-primary)]">
+        <div className="w-[34px] h-[34px] rounded-[6px] bg-[var(--bg-surface-subtle)] shrink-0 flex items-center justify-center font-mono-tech text-xs font-bold text-[var(--fg-primary)] tabular-nums">
           {String(stop.sequenceOrder).padStart(2, '0')}
         </div>
 
@@ -114,18 +114,18 @@ function SortableStopRow({
               {stop.delivery.recipientName}
             </p>
             {stop.delivery.orderCode && (
-              <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-muted)]">
+              <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
                 {stop.delivery.orderCode}
               </span>
             )}
             {isLocked && (
-              <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[#2f7d4c]/60 text-[#2f7d4c]">
-                [ TRAVADA ]
+              <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[#2f7d4c]/14 text-[#4caf71]">
+                TRAVADA
               </span>
             )}
             {!isLocked && stop.status !== 'PENDING' && <StatusBadge status={stop.status} />}
             {!stop.delivery.geocoded && (
-              <span className="font-mono-tech text-[10px] inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border border-[#c98a1a]/60 text-[#c98a1a]">
+              <span className="font-mono-tech text-[10px] inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#c98a1a]/14 text-[#e0a236]">
                 <MapPinOff className="w-3 h-3" />
                 SEM COORDENADAS
               </span>
@@ -138,7 +138,7 @@ function SortableStopRow({
             </p>
           )}
           {stop.status === 'COMPLETED' && (
-            <p className="mt-1.5 font-mono-tech text-[11px] text-[#2f7d4c]">
+            <p className="mt-1.5 font-mono-tech text-[11px] text-[#4caf71]">
               {[
                 stop.completedByDriverName ? `CONCLUÍDA POR ${stop.completedByDriverName}` : 'CONCLUÍDA',
                 stop.executedAt ? `ÀS ${formatTimeBR(stop.executedAt)}` : null,
@@ -149,7 +149,7 @@ function SortableStopRow({
             </p>
           )}
           {stop.status === 'FAILED' && (
-            <p className="mt-1.5 font-mono-tech text-[11px] text-[#ff0000]">
+            <p className="mt-1.5 font-mono-tech text-[11px] text-[#ff3b30]">
               {[
                 `OCORRÊNCIA: ${formatFailureReason(stop.failureReason)}`,
                 stop.executedAt ? `ÀS ${formatTimeBR(stop.executedAt)}` : null,
@@ -162,7 +162,7 @@ function SortableStopRow({
         </div>
       </div>
 
-      {/* Controles explícitos ↑ / ↓ (TRD §3.3 / ADR-004) e remoção em rascunho */}
+      {/* Controles explícitos ↑ / ↓ (TRD §3.3 / ADR-004) e remoção */}
       <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
         {canReorder && !isLocked && (
           <>
@@ -172,7 +172,7 @@ function SortableStopRow({
               onClick={() => onMove(index, index - 1)}
               aria-label={`Mover parada ${stop.sequenceOrder} para cima`}
               title="Subir na sequência"
-              className="w-[34px] h-[34px] rounded-[4px] border border-[var(--border-rule)] inline-flex items-center justify-center text-[var(--fg-primary)] hover:bg-[var(--border-faint)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+              className="w-[34px] h-[34px] rounded-[4px] bg-[var(--bg-surface-subtle)] inline-flex items-center justify-center text-[var(--fg-primary)] hover:bg-[var(--border-faint)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
             >
               <ArrowUp className="w-3.5 h-3.5" />
             </button>
@@ -182,7 +182,7 @@ function SortableStopRow({
               onClick={() => onMove(index, index + 1)}
               aria-label={`Mover parada ${stop.sequenceOrder} para baixo`}
               title="Descer na sequência"
-              className="w-[34px] h-[34px] rounded-[4px] border border-[var(--border-rule)] inline-flex items-center justify-center text-[var(--fg-primary)] hover:bg-[var(--border-faint)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+              className="w-[34px] h-[34px] rounded-[4px] bg-[var(--bg-surface-subtle)] inline-flex items-center justify-center text-[var(--fg-primary)] hover:bg-[var(--border-faint)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
             >
               <ArrowDown className="w-3.5 h-3.5" />
             </button>
@@ -196,7 +196,7 @@ function SortableStopRow({
             onClick={() => onRemove(stop.id)}
             aria-label={`Remover parada ${stop.sequenceOrder} da rota`}
             title="Remover da rota (devolve entrega para Pendente)"
-            className="w-[34px] h-[34px] rounded-[4px] border border-[#ff0000]/40 inline-flex items-center justify-center text-[#ff0000] hover:bg-[#ff0000]/10 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+            className="w-[34px] h-[34px] rounded-[4px] bg-[#ff0000]/12 inline-flex items-center justify-center text-[#ff3b30] hover:bg-[#ff0000]/20 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -260,7 +260,7 @@ export function SortableStopList({
 
   if (stops.length === 0) {
     return (
-      <div className="ruled-top ruled-bottom py-10 text-center">
+      <div className="surface-panel py-10 px-6 text-center">
         <p className="font-mono-tech text-xs text-[var(--fg-muted)]">
           NENHUMA PARADA VINCULADA A ESTA ROTA.
         </p>
@@ -274,7 +274,7 @@ export function SortableStopList({
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <SortableContext items={stops.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-        <div className="divide-y divide-[var(--border-rule)] ruled-top ruled-bottom">
+        <div className="space-y-2.5">
           {stops.map((stop, idx) => {
             const prevStop = idx > 0 ? stops[idx - 1] : null;
             const nextStop = idx < stops.length - 1 ? stops[idx + 1] : null;

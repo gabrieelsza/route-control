@@ -1,8 +1,14 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { AppErrorBoundary } from './components/ui/AppErrorBoundary';
+import { ErrorScreen } from './components/ui/ErrorDisplay';
+import { LoadingScreen } from './components/ui/LoadingScreen';
 import { useAuth } from './hooks/useAuth';
 import { LoginPage } from './pages/LoginPage';
+import type { ApiClientError } from './services/apiClient';
+import { useConnectionState } from './services/connectionState';
+import { createAppQueryClient } from './services/queryClient';
 
 const PlatformWorkspace = lazy(() =>
   import('./pages/admin/TenantsPage').then((mod) => ({ default: mod.TenantsPage }))
@@ -20,31 +26,111 @@ const FieldWorkspace = lazy(() =>
   }))
 );
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: true,
-      retry: 1,
-    },
-  },
-});
+const queryClient = createAppQueryClient();
 
-function LoadingScreen({ label = 'CARREGANDO...' }: { label?: string }) {
+interface SessionErrorGateProps {
+  error: ApiClientError | null;
+  isFetching: boolean;
+  onRetry: () => Promise<void>;
+  onResetToLogin: () => Promise<void>;
+}
+
+function SessionErrorGate({
+  error,
+  isFetching,
+  onRetry,
+  onResetToLogin,
+}: SessionErrorGateProps) {
+  const navigate = useNavigate();
+
+  const handleGoToLogin = async () => {
+    await onResetToLogin();
+    navigate('/login', { replace: true });
+  };
+
+  if (error?.kind === 'auth') {
+    return (
+      <ErrorScreen
+        error={error}
+        variant="auth"
+        onRetry={handleGoToLogin}
+        retryLabel="Fazer login novamente"
+      />
+    );
+  }
+
+  if (error?.kind === 'forbidden') {
+    return (
+      <ErrorScreen
+        error={error}
+        variant="forbidden"
+        onRetry={handleGoToLogin}
+        retryLabel="Voltar para o Login"
+        isRetrying={isFetching}
+        secondaryAction={{
+          label: 'Verificar acesso novamente',
+          onClick: onRetry,
+        }}
+      />
+    );
+  }
+
   return (
-    <div
-      data-theme="dark"
-      className="min-h-screen bg-[var(--bg-canvas)] text-[var(--fg-primary)] flex items-center justify-center"
-    >
-      <span className="font-mono-tech text-xs text-[var(--fg-muted)]">[ {label} ]</span>
-    </div>
+    <ErrorScreen
+      error={error}
+      onRetry={onRetry}
+      retryLabel="Tentar novamente"
+      isRetrying={isFetching}
+      secondaryAction={{
+        label: 'Recarregar página',
+        onClick: () => window.location.reload(),
+      }}
+    />
   );
 }
 
 function WorkspaceRouter() {
-  const { user, isLoading } = useAuth();
+  const {
+    user,
+    isCheckingSession,
+    isFetching,
+    isError,
+    error,
+    retrySession,
+    clearSessionForLogin,
+  } = useAuth();
+  const connection = useConnectionState();
 
-  if (isLoading) {
-    return <LoadingScreen label="VERIFICANDO SESSÃO..." />;
+  if (isCheckingSession) {
+    return (
+      <LoadingScreen
+        tag="AUTENTICAÇÃO"
+        title="VERIFICANDO SESSÃO"
+        description="Validando suas credenciais e preparando seu ambiente operacional."
+      />
+    );
+  }
+
+  if (isError) {
+    return (
+      <SessionErrorGate
+        error={error}
+        isFetching={isFetching}
+        onRetry={retrySession}
+        onResetToLogin={clearSessionForLogin}
+      />
+    );
+  }
+
+  if (connection.status === 'auth_error' && connection.lastError) {
+    return (
+      <SessionErrorGate
+        error={connection.lastError}
+        isFetching={isFetching}
+        onRetry={retrySession}
+        onResetToLogin={clearSessionForLogin}
+      />
+    );
   }
 
   if (!user) {
@@ -52,7 +138,17 @@ function WorkspaceRouter() {
   }
 
   return (
-    <Suspense fallback={<LoadingScreen />}>
+    <Suspense
+      fallback={
+        <LoadingScreen
+          tag="AMBIENTE"
+          title="PREPARANDO PAINEL"
+          description="Carregando módulos do seu perfil operacional."
+          theme={user.role === 'DRIVER' ? 'cream' : 'dark'}
+          showAttempts={false}
+        />
+      }
+    >
       {user.role === 'SUPER_ADMIN' && (
         <Routes>
           <Route index element={<PlatformWorkspace />} />
@@ -66,10 +162,29 @@ function WorkspaceRouter() {
 }
 
 function PublicOnlyLogin() {
-  const { user, isLoading } = useAuth();
+  const {
+    user,
+    isCheckingSession,
+    isFetching,
+    isError,
+    error,
+    retrySession,
+    clearSessionForLogin,
+  } = useAuth();
 
-  if (isLoading) {
+  if (isCheckingSession) {
     return <LoadingScreen />;
+  }
+
+  if (isError && error && error.kind !== 'auth') {
+    return (
+      <SessionErrorGate
+        error={error}
+        isFetching={isFetching}
+        onRetry={retrySession}
+        onResetToLogin={clearSessionForLogin}
+      />
+    );
   }
 
   if (user) {
@@ -80,9 +195,35 @@ function PublicOnlyLogin() {
 }
 
 function RootRedirect() {
-  const { user, isLoading } = useAuth();
-  if (isLoading) return <LoadingScreen />;
-  if (!user) return <Navigate to="/login" replace />;
+  const {
+    user,
+    isCheckingSession,
+    isFetching,
+    isError,
+    error,
+    retrySession,
+    clearSessionForLogin,
+  } = useAuth();
+
+  if (isCheckingSession) {
+    return <LoadingScreen />;
+  }
+
+  if (isError) {
+    return (
+      <SessionErrorGate
+        error={error}
+        isFetching={isFetching}
+        onRetry={retrySession}
+        onResetToLogin={clearSessionForLogin}
+      />
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
   return <Navigate to="/app" replace />;
 }
 
@@ -99,10 +240,12 @@ export function AppRoutes() {
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </QueryClientProvider>
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </AppErrorBoundary>
   );
 }

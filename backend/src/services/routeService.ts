@@ -15,6 +15,7 @@ import type {
 } from '../schemas/routeSchema.js';
 import { AppError } from '../utils/errors.js';
 import { assertRouteTransition } from '../utils/stateMachine.js';
+import { sseHub } from './sseHub.js';
 
 const MAX_STOPS_PER_ROUTE = 50; // TRD §6
 
@@ -571,6 +572,14 @@ export const routeService = {
     const refreshed = await recalculateSequenceEstimates(tenantId, routeId, {
       resetBaseline: existing.status === 'DRAFT',
     });
+    if (isActiveRoute) {
+      sseHub.publish(tenantId, 'route.updated', {
+        routeId,
+        driverId: existing.driverId,
+        changeType: 'STOP_ADDED',
+        timestamp: new Date().toISOString(),
+      });
+    }
     return serializeRouteDetail(refreshed!);
   },
 
@@ -663,6 +672,14 @@ export const routeService = {
     const refreshed = await recalculateSequenceEstimates(tenantId, routeId, {
       resetBaseline: existing.status === 'DRAFT',
     });
+    if (isActiveRoute) {
+      sseHub.publish(tenantId, 'route.updated', {
+        routeId,
+        driverId: existing.driverId,
+        changeType: 'STOP_REMOVED',
+        timestamp: new Date().toISOString(),
+      });
+    }
     return serializeRouteDetail(refreshed!);
   },
 
@@ -888,6 +905,15 @@ export const routeService = {
       providerOverride: options?.providerOverride,
     });
 
+    if (existing.status === 'PUBLISHED' || existing.status === 'IN_PROGRESS') {
+      sseHub.publish(tenantId, 'route.updated', {
+        routeId,
+        driverId: existing.driverId,
+        changeType: 'STOPS_REORDERED',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     return serializeRouteDetail(refreshed!);
   },
 
@@ -943,6 +969,12 @@ export const routeService = {
     });
 
     const refreshed = (await routeRepository.findDetailById(tenantId, routeId))!;
+    sseHub.publish(tenantId, 'route.published', {
+      routeId,
+      driverId: refreshed.driverId,
+      status: 'PUBLISHED',
+      timestamp: (refreshed.publishedAt ?? new Date()).toISOString(),
+    });
     return serializeRouteDetail(refreshed);
   },
 
@@ -994,6 +1026,12 @@ export const routeService = {
     });
 
     const refreshed = (await routeRepository.findDetailById(tenantId, routeId))!;
+    sseHub.publish(tenantId, 'route.updated', {
+      routeId,
+      driverId: existing.driverId,
+      changeType: 'UNPUBLISHED',
+      timestamp: new Date().toISOString(),
+    });
     return serializeRouteDetail(refreshed);
   },
 
@@ -1054,6 +1092,14 @@ export const routeService = {
     });
 
     const refreshed = (await routeRepository.findDetailById(tenantId, routeId))!;
+    if (existing.status === 'PUBLISHED') {
+      sseHub.publish(tenantId, 'route.updated', {
+        routeId,
+        driverId: existing.driverId,
+        changeType: 'CANCELLED',
+        timestamp: new Date().toISOString(),
+      });
+    }
     return serializeRouteDetail(refreshed);
   },
 
@@ -1109,6 +1155,21 @@ export const routeService = {
     });
 
     const refreshed = (await routeRepository.findDetailById(tenantId, routeId))!;
+    if (existing.status === 'PUBLISHED' || existing.status === 'IN_PROGRESS') {
+      sseHub.publish(
+        tenantId,
+        'route.updated',
+        {
+          routeId,
+          driverId: newDriver.id,
+          previousDriverId: existing.driverId,
+          changeType: 'DRIVER_CHANGED',
+          timestamp: new Date().toISOString(),
+        },
+        [existing.driverId, newDriver.id]
+      );
+    }
+
     return {
       ...serializeRouteDetail(refreshed),
       driverChange: {
@@ -1234,6 +1295,12 @@ export const routeService = {
     });
 
     const refreshed = (await routeRepository.findDetailById(tenantId, routeId))!;
+    sseHub.publish(tenantId, 'route.completed', {
+      routeId,
+      driverId: refreshed.driverId,
+      completedAt: (refreshed.completedAt ?? new Date()).toISOString(),
+    });
+
     return {
       ...serializeRouteDetail(refreshed),
       closureSummary: {

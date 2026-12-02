@@ -63,6 +63,7 @@ export const deliveryService = {
     return apiRequest<ImportValidateResponse>('/deliveries/import/validate', {
       method: 'POST',
       body: formData,
+      timeoutMs: 60_000,
     });
   },
 
@@ -70,6 +71,7 @@ export const deliveryService = {
     return apiRequest<ImportConfirmResponse>('/deliveries/import/confirm', {
       method: 'POST',
       body: JSON.stringify({ rows }),
+      timeoutMs: 30_000,
     });
   },
 

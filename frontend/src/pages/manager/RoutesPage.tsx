@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
+import { ErrorState } from '../../components/ui/ErrorDisplay';
+import { LoadingState } from '../../components/ui/LoadingScreen';
 import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { driverManagementService } from '../../services/driverManagementService';
@@ -33,7 +35,7 @@ export function RoutesPage() {
     queryFn: () => driverManagementService.listDrivers(),
   });
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['routes', { statusFilter, driverFilter, dateFilter, search }],
     queryFn: () =>
       routeService.listRoutes({
@@ -62,99 +64,98 @@ export function RoutesPage() {
       }
     >
       <div className="space-y-6">
-        {/* Filtros de status */}
-        <div className="flex flex-wrap gap-2">
-          {STATUS_TABS.map((tab) => {
-            const active = statusFilter === tab.value;
-            return (
-              <button
-                key={tab.value || 'ALL'}
-                type="button"
-                onClick={() => setStatusFilter(tab.value)}
-                className={`font-mono-tech h-[36px] px-3.5 rounded-[4px] border text-[11px] transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border-transparent'
-                    : 'border-[var(--border-rule)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--border-faint)]'
-                }`}
+        {/* Filtros em superfície elevada */}
+        <section className="surface-panel p-4 space-y-3.5">
+          <div className="flex flex-wrap gap-2">
+            {STATUS_TABS.map((tab) => {
+              const active = statusFilter === tab.value;
+              return (
+                <button
+                  key={tab.value || 'ALL'}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.value)}
+                  className={`font-mono-tech h-[34px] px-3.5 rounded-[4px] text-[11px] transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                      : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-surface-elevated)]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div className="md:col-span-5 relative">
+              <Search className="w-4 h-4 text-[var(--fg-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por título, motorista ou ponto de saída..."
+                aria-label="Buscar rotas"
+                className="w-full h-[40px] pl-10 pr-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
+              />
+            </div>
+
+            <div className="md:col-span-4">
+              <select
+                value={driverFilter}
+                onChange={(e) => setDriverFilter(e.target.value)}
+                aria-label="Filtrar por motorista"
+                className="w-full h-[40px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
               >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+                <option value="">Todos os motoristas</option>
+                {drivers.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                    {!d.active ? ' (Inativo)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        {/* Barra de busca + data + motorista */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-5 relative">
-            <Search className="w-4 h-4 text-[var(--fg-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por título, motorista ou ponto de saída..."
-              aria-label="Buscar rotas"
-              className="w-full h-[42px] pl-10 pr-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
-            />
+            <div className="md:col-span-3 flex gap-2">
+              <input
+                type="date"
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                aria-label="Filtrar por data da rota"
+                className="w-full h-[40px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
+              />
+              {(statusFilter || driverFilter || dateFilter || search) && (
+                <Button
+                  variant="outline"
+                  size="compact"
+                  className="h-[40px] px-3 shrink-0"
+                  onClick={() => {
+                    setStatusFilter('');
+                    setDriverFilter('');
+                    setDateFilter('');
+                    setSearch('');
+                  }}
+                >
+                  Limpar
+                </Button>
+              )}
+            </div>
           </div>
+        </section>
 
-          <div className="md:col-span-4">
-            <select
-              value={driverFilter}
-              onChange={(e) => setDriverFilter(e.target.value)}
-              aria-label="Filtrar por motorista"
-              className="w-full h-[42px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
-            >
-              <option value="">Todos os motoristas</option>
-              {drivers.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                  {!d.active ? ' (Inativo)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="md:col-span-3 flex gap-2">
-            <input
-              type="date"
-              value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
-              aria-label="Filtrar por data da rota"
-              className="w-full h-[42px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
-            />
-            {(statusFilter || driverFilter || dateFilter || search) && (
-              <Button
-                variant="outline"
-                size="compact"
-                className="h-[42px] px-3 shrink-0"
-                onClick={() => {
-                  setStatusFilter('');
-                  setDriverFilter('');
-                  setDateFilter('');
-                  setSearch('');
-                }}
-              >
-                Limpar
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Lista em Ruled Rows */}
-        {isLoading && (
-          <p className="py-10 font-mono-tech text-xs text-[var(--fg-muted)]">
-            CARREGANDO ROTAS...
-          </p>
+        {(isLoading || (isError && isFetching)) && (
+          <LoadingState
+            label="CARREGANDO ROTAS..."
+            description="Consultando rotas planejadas, liberadas e em execução."
+          />
         )}
 
-        {isError && (
-          <p className="py-10 text-sm text-[#ff0000]">
-            Não foi possível carregar as rotas da empresa.
-          </p>
+        {isError && !isFetching && (
+          <ErrorState error={error} onRetry={() => refetch()} isRetrying={isFetching} />
         )}
 
         {!isLoading && !isError && routes.length === 0 && (
-          <div className="ruled-box p-10 text-center">
+          <div className="surface-panel p-10 text-center">
             <MonoLabel>NENHUMA ROTA ENCONTRADA</MonoLabel>
             <p className="mt-2 text-sm text-[var(--fg-muted)]">
               Crie uma nova rota em rascunho selecionando entregas disponíveis para otimizar e
@@ -170,13 +171,13 @@ export function RoutesPage() {
         )}
 
         {!isLoading && !isError && routes.length > 0 && (
-          <div className="divide-y divide-[var(--border-rule)] ruled-top ruled-bottom">
+          <div className="space-y-3">
             {routes.map((route) => (
               <div
                 key={route.id}
-                className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[var(--border-faint)] px-2 transition-colors"
+                className="surface-card-interactive p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
               >
-                <div className="space-y-1.5 min-w-0 flex-1">
+                <div className="space-y-2 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <Link
                       to={`/app/rotas/${route.id}`}
@@ -187,12 +188,12 @@ export function RoutesPage() {
                     <StatusBadge status={route.status} />
                     {(route.status === 'PUBLISHED' || route.status === 'IN_PROGRESS') &&
                       !route.driver.active && (
-                        <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] border border-[#c98a1a]/70 text-[#c98a1a]">
+                        <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[#c98a1a]/14 text-[#e0a236]">
                           MOTORISTA INATIVO
                         </span>
                       )}
                     {route.returnToBase && (
-                      <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-muted)]">
+                      <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
                         RETORNO À BASE
                       </span>
                     )}
@@ -208,17 +209,21 @@ export function RoutesPage() {
                       {route.driver.name}
                       {route.driver.vehicleInfo ? ` (${route.driver.vehicleInfo})` : ''}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] text-[var(--fg-primary)]">
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] text-[var(--fg-primary)] tabular-nums">
                       <RouteIcon className="w-3.5 h-3.5 text-[var(--fg-muted)]" />
                       {route.counts.total} parada{route.counts.total === 1 ? '' : 's'}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-tech text-[11px] text-[var(--fg-muted)]">
-                    <span>DIST: {formatDistance(route.estimatedDistanceMeters)}</span>
-                    <span>TEMPO: {formatDuration(route.estimatedDurationSeconds)}</span>
+                  <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px] text-[var(--fg-muted)] tabular-nums">
+                    <span className="surface-pill">
+                      DIST: {formatDistance(route.estimatedDistanceMeters)}
+                    </span>
+                    <span className="surface-pill">
+                      TEMPO: {formatDuration(route.estimatedDurationSeconds)}
+                    </span>
                     {route.estimatedSavingsMeters !== null && route.estimatedSavingsMeters > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[#2f7d4c]">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[#2f7d4c]/14 text-[#4caf71]">
                         <Sparkles className="w-3 h-3" />
                         ECONOMIA: {formatDistance(route.estimatedSavingsMeters)} (
                         {route.savingsPercent.toFixed(1).replace('.', ',')}%)

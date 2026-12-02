@@ -14,12 +14,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
 import { RoutePreviewMap } from '../../components/maps/RoutePreviewMap';
 import { SortableStopList } from '../../components/maps/SortableStopList';
 import { Button } from '../../components/ui/Button';
+import { ErrorState } from '../../components/ui/ErrorDisplay';
 import { Field } from '../../components/ui/Field';
+import { LoadingState } from '../../components/ui/LoadingScreen';
 import { Modal } from '../../components/ui/Modal';
 import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -57,6 +59,8 @@ const PROVIDER_LABELS: Record<OptimizationMeta['provider'], string> = {
 
 export function RouteBuilderPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  const preselectDeliveryId = searchParams.get('preselectDelivery');
   const isCreateMode = !id;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -69,8 +73,10 @@ export function RouteBuilderPage() {
   const [originInitialized, setOriginInitialized] = useState(false);
   const [returnToBase, setReturnToBase] = useState(false);
 
-  // Seleção de entregas no modo criação
-  const [selectedDeliveryIds, setSelectedDeliveryIds] = useState<string[]>([]);
+  // Seleção de entregas no modo criação (suporta pré-seleção ao reagendar FAILED do Histórico/Painel)
+  const [selectedDeliveryIds, setSelectedDeliveryIds] = useState<string[]>(() =>
+    preselectDeliveryId ? [preselectDeliveryId] : []
+  );
   const [deliverySearch, setDeliverySearch] = useState('');
 
   // Feedbacks e modais no modo planejamento
@@ -110,6 +116,9 @@ export function RouteBuilderPage() {
     data: routeDetail,
     isLoading: loadingRoute,
     isError: routeError,
+    error: routeQueryError,
+    isFetching: fetchingRoute,
+    refetch: refetchRoute,
   } = useQuery({
     queryKey: ['route', id],
     queryFn: () => routeService.getRoute(id!),
@@ -425,17 +434,17 @@ export function RouteBuilderPage() {
           {feedback && (
             <div
               role="alert"
-              className={`ruled-box px-4 py-3 text-sm ${
+              className={`rounded-[8px] shadow-[var(--shadow-card)] px-4 py-3.5 text-sm ${
                 feedback.type === 'error'
-                  ? 'border-[#ff0000]/60 text-[#ff0000]'
-                  : 'border-[#2f7d4c]/60 text-[#2f7d4c]'
+                  ? 'bg-[#ff0000]/14 text-[#ff3b30]'
+                  : 'bg-[#2f7d4c]/14 text-[#4caf71]'
               }`}
             >
               {feedback.text}
             </div>
           )}
 
-          <section className="ruled-box p-5 space-y-5 bg-[var(--bg-surface)]">
+          <section className="surface-panel p-5 sm:p-6 space-y-5">
             <MonoLabel>DADOS DA ROTA</MonoLabel>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
@@ -443,7 +452,7 @@ export function RouteBuilderPage() {
                 <Field
                   id="route-title"
                   label="TÍTULO / TURNO DA ROTA *"
-                  placeholder="Ex.: Rota Manhã — Zona Sul"
+                  placeholder="Ex.: Rota Sabin Brasília — Manhã"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   required
@@ -491,7 +500,7 @@ export function RouteBuilderPage() {
                 <Field
                   id="route-origin"
                   label="PONTO DE SAÍDA (PADRÃO DA EMPRESA SOBRESCREVÍVEL) *"
-                  placeholder="Rua, número, bairro, cidade - UF"
+                  placeholder="Ex.: Av. Recanto das Emas, Quadra 201 - Brasília - DF"
                   value={originAddress}
                   onChange={(e) => setOriginAddress(e.target.value)}
                   hint="Pré-preenchido com a base configurada da empresa; você pode ajustar apenas para esta rota."
@@ -565,7 +574,7 @@ export function RouteBuilderPage() {
                 CARREGANDO ENTREGAS DISPONÍVEIS...
               </p>
             ) : filteredAvailableDeliveries.length === 0 ? (
-              <div className="ruled-box p-8 text-center">
+              <div className="surface-panel p-8 text-center">
                 <p className="font-mono-tech text-xs text-[var(--fg-muted)]">
                   NENHUMA ENTREGA DISPONÍVEL NO MOMENTO.
                 </p>
@@ -575,14 +584,16 @@ export function RouteBuilderPage() {
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[var(--border-rule)] ruled-top ruled-bottom max-h-[380px] overflow-y-auto">
+              <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
                 {filteredAvailableDeliveries.map((delivery) => {
                   const checked = selectedDeliveryIds.includes(delivery.id);
                   return (
                     <label
                       key={delivery.id}
-                      className={`py-3 px-3 flex items-start gap-3 cursor-pointer transition-colors ${
-                        checked ? 'bg-[var(--border-faint)]' : 'hover:bg-[var(--border-faint)]/60'
+                      className={`p-3.5 rounded-[8px] flex items-start gap-3 cursor-pointer transition-all ${
+                        checked
+                          ? 'surface-card bg-[var(--bg-surface-elevated)] ring-1 ring-[var(--fg-primary)]/40'
+                          : 'surface-card-interactive'
                       }`}
                     >
                       <input
@@ -595,17 +606,17 @@ export function RouteBuilderPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-semibold">{delivery.recipientName}</span>
                           {delivery.orderCode && (
-                            <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-muted)]">
+                            <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
                               {delivery.orderCode}
                             </span>
                           )}
                           {delivery.status === 'FAILED' && (
-                            <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[#ff0000]/50 text-[#ff0000]">
+                            <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[#ff0000]/14 text-[#ff3b30]">
                               REAGENDAMENTO
                             </span>
                           )}
                           {!delivery.geocoded && (
-                            <span className="font-mono-tech text-[10px] inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border border-[#c98a1a]/60 text-[#c98a1a]">
+                            <span className="font-mono-tech text-[10px] inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[#c98a1a]/14 text-[#e0a236]">
                               <MapPinOff className="w-3 h-3" />
                               SEM COORDENADAS
                             </span>
@@ -622,7 +633,7 @@ export function RouteBuilderPage() {
             )}
           </section>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 ruled-top pt-5">
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
             <Button type="button" variant="outline" onClick={() => navigate('/app/rotas')}>
               Cancelar
             </Button>
@@ -698,7 +709,7 @@ export function RouteBuilderPage() {
         route
           ? `Motorista: ${route.driver.name}${
               route.driver.vehicleInfo ? ` (${route.driver.vehicleInfo})` : ''
-            }${!route.driver.active ? ' [INATIVO]' : ''} · Saída: ${route.originAddress}`
+            }${!route.driver.active ? ' (Inativo)' : ''} · Saída: ${route.originAddress}`
           : undefined
       }
       navItems={MANAGER_NAV_ITEMS}
@@ -794,18 +805,25 @@ export function RouteBuilderPage() {
         </div>
       }
     >
-      {loadingRoute && (
-        <p className="py-10 font-mono-tech text-xs text-[var(--fg-muted)]">
-          CARREGANDO DETALHES DA ROTA...
-        </p>
+      {(loadingRoute || (routeError && fetchingRoute)) && (
+        <LoadingState
+          label="CARREGANDO DETALHES DA ROTA..."
+          description="Buscando paradas, coordenadas e estimativas da rota."
+        />
       )}
 
-      {routeError && (
-        <div className="ruled-box p-6">
-          <p className="text-sm text-[#ff0000]">
-            Não foi possível carregar esta rota. Verifique se ela existe nesta empresa.
-          </p>
-        </div>
+      {routeError && !fetchingRoute && (
+        <ErrorState
+          error={routeQueryError}
+          onRetry={() => refetchRoute()}
+          isRetrying={fetchingRoute}
+          secondaryAction={
+            <Button variant="outline" size="compact" onClick={() => navigate('/app/rotas')}>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Voltar para Rotas
+            </Button>
+          }
+        />
       )}
 
       {route && (
@@ -814,7 +832,7 @@ export function RouteBuilderPage() {
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={route.status} />
             {route.returnToBase && (
-              <span className="font-mono-tech text-[11px] px-2.5 py-1 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-muted)]">
+              <span className="font-mono-tech text-[11px] px-2.5 py-1 rounded-[4px] bg-[var(--bg-surface)] text-[var(--fg-muted)] shadow-[var(--shadow-card)]">
                 RETORNO À BASE ATIVO
               </span>
             )}
@@ -840,13 +858,13 @@ export function RouteBuilderPage() {
           {isActiveRoute && !route.driver.active && (
             <div
               role="alert"
-              className="ruled-box p-4 border-[#c98a1a] bg-[#c98a1a]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="rounded-[8px] shadow-[var(--shadow-card)] p-4 bg-[#c98a1a]/14 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-[#c98a1a] shrink-0 mt-0.5" />
+                <AlertTriangle className="w-5 h-5 text-[#e0a236] shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-mono-tech text-[11px] text-[#c98a1a]">
-                    [ MOTORISTA DESATIVADO ]
+                  <p className="font-mono-tech text-[11px] text-[#e0a236]">
+                    MOTORISTA DESATIVADO
                   </p>
                   <p className="mt-1 text-sm text-[var(--fg-primary)]">
                     O motorista <strong>{route.driver.name}</strong> está desativado e não consegue
@@ -871,10 +889,10 @@ export function RouteBuilderPage() {
           {feedback && (
             <div
               role="status"
-              className={`ruled-box px-4 py-3 text-sm ${
+              className={`rounded-[8px] shadow-[var(--shadow-card)] px-4 py-3.5 text-sm ${
                 feedback.type === 'error'
-                  ? 'border-[#ff0000]/60 text-[#ff0000]'
-                  : 'border-[#2f7d4c]/60 text-[#2f7d4c]'
+                  ? 'bg-[#ff0000]/14 text-[#ff3b30]'
+                  : 'bg-[#2f7d4c]/14 text-[#4caf71]'
               }`}
             >
               {feedback.text}
@@ -882,46 +900,46 @@ export function RouteBuilderPage() {
           )}
 
           {optimizationMeta && (
-            <div className="ruled-box px-4 py-3 bg-[var(--bg-surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="surface-card px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-3">
                 <MonoLabel dotColor={optimizationMeta.fallbackUsed ? 'amber' : 'green'}>
                   {`MOTOR: ${PROVIDER_LABELS[optimizationMeta.provider]}`}
                 </MonoLabel>
                 {optimizationMeta.fallbackUsed && (
-                  <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] border border-[#c98a1a]/60 text-[#c98a1a]">
+                  <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[#c98a1a]/14 text-[#e0a236]">
                     FALLBACK LOCAL ATIVADO
                   </span>
                 )}
               </div>
               {optimizationMeta.warning && (
-                <p className="text-[#c98a1a]">{optimizationMeta.warning}</p>
+                <p className="text-[#e0a236]">{optimizationMeta.warning}</p>
               )}
             </div>
           )}
 
           {/* Métricas estimadas (RF-009) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="ruled-box p-4">
+            <div className="surface-card p-5">
               <MonoLabel>DESTINOS</MonoLabel>
-              <p className="mt-2.5 text-2xl font-bold">{route.counts.total}</p>
-              <p className="mt-1 font-mono-tech text-[10px] text-[var(--fg-muted)]">
+              <p className="mt-2.5 text-2xl font-bold tabular-nums">{route.counts.total}</p>
+              <p className="mt-1 font-mono-tech text-[10px] text-[var(--fg-muted)] tabular-nums">
                 {route.counts.completed} CONCLUÍDAS · {route.counts.pending} PENDENTES
               </p>
             </div>
 
-            <div className="ruled-box p-4">
+            <div className="surface-card p-5">
               <MonoLabel>DISTÂNCIA ESTIMADA</MonoLabel>
-              <p className="mt-2.5 text-2xl font-bold">
+              <p className="mt-2.5 text-2xl font-bold tabular-nums">
                 {formatDistance(route.estimatedDistanceMeters)}
               </p>
-              <p className="mt-1 font-mono-tech text-[10px] text-[var(--fg-muted)]">
+              <p className="mt-1 font-mono-tech text-[10px] text-[var(--fg-muted)] tabular-nums">
                 ORDEM ORIGINAL: {formatDistance(route.baselineDistanceMeters)}
               </p>
             </div>
 
-            <div className="ruled-box p-4">
+            <div className="surface-card p-5">
               <MonoLabel>TEMPO ESTIMADO</MonoLabel>
-              <p className="mt-2.5 text-2xl font-bold">
+              <p className="mt-2.5 text-2xl font-bold tabular-nums">
                 {formatDuration(route.estimatedDurationSeconds)}
               </p>
               <p className="mt-1 font-mono-tech text-[10px] text-[var(--fg-muted)]">
@@ -929,7 +947,7 @@ export function RouteBuilderPage() {
               </p>
             </div>
 
-            <div className="ruled-box p-4">
+            <div className="surface-card p-5">
               <MonoLabel
                 dotColor={
                   route.estimatedSavingsMeters && route.estimatedSavingsMeters > 0
@@ -939,12 +957,12 @@ export function RouteBuilderPage() {
               >
                 ECONOMIA ESTIMADA
               </MonoLabel>
-              <p className="mt-2.5 text-2xl font-bold">
+              <p className="mt-2.5 text-2xl font-bold tabular-nums">
                 {route.estimatedSavingsMeters && route.estimatedSavingsMeters > 0
                   ? formatDistance(route.estimatedSavingsMeters)
                   : '0,0 km'}
               </p>
-              <p className="mt-1 font-mono-tech text-[10px] text-[var(--fg-muted)]">
+              <p className="mt-1 font-mono-tech text-[10px] text-[var(--fg-muted)] tabular-nums">
                 {route.savingsPercent > 0
                   ? `${route.savingsPercent.toFixed(1).replace('.', ',')}% VS. ORDEM ORIGINAL`
                   : 'ACIONE OTIMIZAR PARA CALCULAR'}
@@ -995,13 +1013,13 @@ export function RouteBuilderPage() {
 
               {/* Painel de Gestão de Imprevistos em Rota Ativa (RF-011 / RN-011 / RN-016) */}
               {isActiveRoute && (
-                <section className="ruled-box p-5 bg-[var(--bg-surface)] space-y-4">
+                <section className="surface-panel p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <MonoLabel dotColor={isInProgress ? 'red' : 'amber'}>
                       GESTÃO DE IMPREVISTOS (ROTA ATIVA)
                     </MonoLabel>
                     {route.counts.completed > 0 && (
-                      <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] border border-[#2f7d4c]/60 text-[#2f7d4c]">
+                      <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[#2f7d4c]/14 text-[#4caf71]">
                         {route.counts.completed} CONCLUÍDA{route.counts.completed === 1 ? '' : 'S'}{' '}
                         TRAVADA{route.counts.completed === 1 ? '' : 'S'}
                       </span>
@@ -1055,7 +1073,7 @@ export function RouteBuilderPage() {
 
               {/* Configurações editáveis enquanto DRAFT */}
               {isDraft && (
-                <section className="ruled-box p-5 bg-[var(--bg-surface)] space-y-4">
+                <section className="surface-panel p-5 space-y-4">
                   <MonoLabel>CONFIGURAÇÕES DO RASCUNHO</MonoLabel>
 
                   <form onSubmit={handleUpdateMetaSubmit} className="space-y-4">
@@ -1185,14 +1203,17 @@ export function RouteBuilderPage() {
               Nenhuma entrega disponível livre para alocação.
             </p>
           ) : (
-            <div className="divide-y divide-[var(--border-rule)] ruled-top ruled-bottom max-h-[340px] overflow-y-auto">
+            <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
               {filteredAvailableDeliveries.map((d) => (
-                <div key={d.id} className="py-3 flex items-center justify-between gap-3">
+                <div
+                  key={d.id}
+                  className="surface-inset p-3 flex items-center justify-between gap-3"
+                >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-semibold truncate">{d.recipientName}</p>
                       {d.status === 'FAILED' && (
-                        <span className="font-mono-tech text-[10px] text-[#ff0000]">
+                        <span className="font-mono-tech text-[10px] text-[#ff3b30]">
                           REAGENDAMENTO
                         </span>
                       )}
@@ -1301,7 +1322,7 @@ export function RouteBuilderPage() {
           }}
           className="space-y-5"
         >
-          <div className="ruled-box p-3.5 bg-[var(--bg-surface)] text-xs space-y-1">
+          <div className="surface-inset p-3.5 text-xs space-y-1">
             <p className="font-mono-tech text-[10px] text-[var(--fg-muted)]">MOTORISTA ATUAL</p>
             <p className="text-sm font-semibold text-[var(--fg-primary)]">
               {route?.driver.name}
@@ -1311,7 +1332,7 @@ export function RouteBuilderPage() {
           </div>
 
           {route && route.counts.completed > 0 && (
-            <div className="ruled-box p-3.5 border-[#2f7d4c]/60 bg-[#2f7d4c]/10 text-xs text-[var(--fg-primary)]">
+            <div className="p-3.5 rounded-[6px] bg-[#2f7d4c]/14 text-xs text-[var(--fg-primary)]">
               <strong>Proteção de Histórico (RN-011):</strong> As{' '}
               <strong>{route.counts.completed} entrega(s) já concluída(s)</strong> continuarão
               travadas e registradas sob a autoria de <strong>{route.driver.name}</strong>. O novo
@@ -1392,23 +1413,23 @@ export function RouteBuilderPage() {
           </p>
 
           {route && (
-            <div className="ruled-box divide-y divide-[var(--border-rule)] bg-[var(--bg-surface)] text-xs">
-              <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <span className="font-mono-tech text-[11px] text-[#2f7d4c]">
+            <div className="space-y-2 text-xs">
+              <div className="surface-inset px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span className="font-mono-tech text-[11px] text-[#4caf71]">
                   CONCLUÍDAS ({route.counts.completed})
                 </span>
                 <span className="text-[var(--fg-muted)]">Preservadas no histórico original</span>
               </div>
-              <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <span className="font-mono-tech text-[11px] text-[#ff0000]">
+              <div className="surface-inset px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span className="font-mono-tech text-[11px] text-[#ff3b30]">
                   COM FALHA ({route.counts.failed})
                 </span>
                 <span className="text-[var(--fg-muted)]">
                   Mantidas no histórico e livres p/ reagendar
                 </span>
               </div>
-              <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <span className="font-mono-tech text-[11px] text-[#c98a1a]">
+              <div className="surface-inset px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span className="font-mono-tech text-[11px] text-[#e0a236]">
                   PENDENTES ({route.counts.pending})
                 </span>
                 <span className="text-[var(--fg-primary)] font-medium">
@@ -1421,7 +1442,7 @@ export function RouteBuilderPage() {
           <Field
             id="close-route-notes"
             label="MOTIVO / OBSERVAÇÃO (OPCIONAL)"
-            placeholder="Ex.: Quebra de veículo na Av. Paulista"
+            placeholder="Ex.: Quebra de veículo na EPTG"
             value={closeRouteNotes}
             onChange={(e) => setCloseRouteNotes(e.target.value)}
             maxLength={300}

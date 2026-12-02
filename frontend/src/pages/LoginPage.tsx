@@ -4,7 +4,7 @@ import { Button } from '../components/ui/Button';
 import { HalftoneBackdrop } from '../components/ui/HalftoneBackdrop';
 import { MonoLabel } from '../components/ui/MonoLabel';
 import { useAuth } from '../hooks/useAuth';
-import { ApiClientError } from '../services/apiClient';
+import { classifyApiError } from '../services/apiClient';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -22,28 +22,33 @@ export function LoginPage() {
       await login({ email, password });
       navigate('/app', { replace: true });
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage('Não foi possível conectar ao servidor. Verifique se o backend está ativo.');
-      }
+      const classified = classifyApiError(err);
+      setErrorMessage(classified.message);
     }
   }
 
   return (
     <div
       data-theme="dark"
-      className="relative min-h-screen bg-[var(--bg-canvas)] text-[var(--fg-primary)] flex items-center justify-center px-4 py-10"
+      className="relative min-h-[100dvh] bg-[var(--bg-canvas)] text-[var(--fg-primary)] flex items-center justify-center px-4 py-10"
     >
       <HalftoneBackdrop />
 
-      <div className="relative z-10 w-full max-w-md ruled-box bg-[var(--bg-canvas)] p-6 sm:p-8">
-        <div className="pb-6 ruled-bottom">
-          <MonoLabel dotColor="red">ACESSO RESTRITO</MonoLabel>
+      <div className="relative z-10 w-full max-w-md surface-modal p-6 sm:p-8">
+        <div className="pb-2">
+          <div className="flex items-center justify-between gap-2">
+            <MonoLabel dotColor="red">ACESSO RESTRITO</MonoLabel>
+            <span
+              aria-hidden="true"
+              className="w-6 h-6 rounded-[4px] bg-[var(--bg-surface-subtle)] inline-flex items-center justify-center shrink-0"
+            >
+              <span className="w-[6px] h-[6px] rounded-full bg-[#ff0000]" />
+            </span>
+          </div>
           <h1 className="mt-3 text-3xl sm:text-4xl font-bold uppercase leading-[0.92]">
             CONTROLE DE ROTAS
           </h1>
-          <p className="mt-2.5 text-sm text-[var(--fg-muted)] leading-[1.4]">
+          <p className="mt-2.5 text-sm text-[var(--fg-muted)] leading-[1.5]">
             Planejamento logístico, execução em campo e acompanhamento diário em um único fluxo.
           </p>
         </div>
@@ -65,7 +70,7 @@ export function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="nome@empresa.com"
-              className="w-full h-[50px] px-4 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
+              className="w-full h-[50px] px-4 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-base sm:text-sm focus:outline-none focus:border-[var(--fg-primary)]"
             />
           </div>
 
@@ -85,16 +90,16 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full h-[50px] px-4 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
+              className="w-full h-[50px] px-4 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-base sm:text-sm focus:outline-none focus:border-[var(--fg-primary)]"
             />
           </div>
 
           {errorMessage && (
             <div
               role="alert"
-              className="p-3.5 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm text-[var(--fg-primary)] flex items-start gap-2.5"
+              className="p-3.5 rounded-[6px] bg-[#ff0000]/12 text-sm text-[var(--fg-primary)] flex items-start gap-2.5"
             >
-              <span className="mt-1.5 w-[5px] h-[5px] rounded-full bg-[#ff0000] shrink-0" />
+              <span className="mt-1.5 w-[6px] h-[6px] rounded-full bg-[#ff0000] shrink-0" />
               <span>{errorMessage}</span>
             </div>
           )}

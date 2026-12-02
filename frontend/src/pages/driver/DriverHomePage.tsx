@@ -3,18 +3,28 @@ import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DriverShell } from '../../components/layout/DriverShell';
 import { Button } from '../../components/ui/Button';
+import { ErrorState } from '../../components/ui/ErrorDisplay';
+import { LoadingState } from '../../components/ui/LoadingScreen';
 import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
+import { isConnectionPaused, resetConnectionState } from '../../services/connectionState';
 import { driverRoutesService } from '../../services/driverRoutesService';
+import { createPollingInterval } from '../../services/queryClient';
 import { formatDateBR, formatDistance, formatDuration, formatTimeBR } from '../../utils/formatters';
 
 export function DriverHomePage() {
-  const { data, isLoading, isError, isFetching, refetch } = useQuery({
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['driver', 'routes'],
     queryFn: () => driverRoutesService.listMyRoutes(),
-    refetchInterval: 15000,
-    refetchOnWindowFocus: true,
+    refetchInterval: createPollingInterval(15_000),
+    refetchOnWindowFocus: (query) =>
+      query.state.status !== 'error' && !isConnectionPaused(),
   });
+
+  const handleManualRefresh = () => {
+    resetConnectionState();
+    void refetch();
+  };
 
   const routes = data?.items ?? [];
   const inProgressCount = routes.filter((r) => r.status === 'IN_PROGRESS').length;
@@ -27,7 +37,7 @@ export function DriverHomePage() {
         <Button
           variant="outline"
           size="compact"
-          onClick={() => void refetch()}
+          onClick={handleManualRefresh}
           disabled={isFetching}
           aria-label="Atualizar lista de rotas"
         >
@@ -47,25 +57,23 @@ export function DriverHomePage() {
         )}
       </div>
 
-      {isLoading && (
-        <p className="py-8 font-mono-tech text-[12px] text-[var(--fg-muted)]">
-          CARREGANDO SUAS ROTAS...
-        </p>
+      {(isLoading || (isError && isFetching)) && (
+        <LoadingState
+          label="CARREGANDO SUAS ROTAS..."
+          description="Buscando rotas liberadas e em andamento para hoje."
+        />
       )}
 
-      {isError && (
-        <div className="ruled-box p-4 bg-[var(--bg-surface)] space-y-3">
-          <p className="text-sm font-bold text-[#ff0000]">
-            Não foi possível carregar suas rotas no momento.
-          </p>
-          <Button variant="outline" size="compact" onClick={() => void refetch()}>
-            Tentar novamente
-          </Button>
-        </div>
+      {isError && !isFetching && (
+        <ErrorState
+          error={error}
+          onRetry={handleManualRefresh}
+          isRetrying={isFetching}
+        />
       )}
 
       {!isLoading && !isError && routes.length === 0 && (
-        <div className="ruled-box p-5 bg-[var(--bg-surface)]">
+        <div className="surface-card p-5">
           <p className="font-bold text-base">Nenhuma rota liberada no momento</p>
           <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
             Assim que o gestor publicar uma rota para você, ela aparecerá aqui automaticamente.
@@ -74,7 +82,7 @@ export function DriverHomePage() {
       )}
 
       {!isLoading && !isError && routes.length > 0 && (
-        <div className="divide-y divide-[var(--border-rule)] ruled-top ruled-bottom">
+        <div className="space-y-4">
           {routes.map((route) => {
             const doneCount = route.counts.completed + route.counts.failed;
             const progressPercent =
@@ -82,10 +90,10 @@ export function DriverHomePage() {
             const isActive = route.status === 'IN_PROGRESS';
 
             return (
-              <article key={route.id} className="py-5 space-y-3">
+              <article key={route.id} className="surface-card p-5 space-y-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[12px] text-[var(--fg-muted)]">
+                    <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
                       <span>{formatDateBR(route.routeDate)}</span>
                       {route.startedAt && <span>• INÍCIO {formatTimeBR(route.startedAt)}</span>}
                       {!route.startedAt && route.publishedAt && (
@@ -109,27 +117,31 @@ export function DriverHomePage() {
                   {route.returnToBase ? ' • Retorno à base' : ''}
                 </p>
 
-                {/* Barra de progresso minimalista (hairline, 4px radius, sem sombra) */}
-                <div className="space-y-1.5">
-                  <div className="w-full h-[6px] rounded-[4px] bg-[var(--border-faint)] overflow-hidden">
+                {/* Barra de progresso */}
+                <div className="space-y-2">
+                  <div className="w-full h-[6px] rounded-[4px] bg-[var(--bg-surface-subtle)] overflow-hidden">
                     <div
                       className="h-full bg-[var(--fg-primary)] transition-all"
                       style={{ width: `${progressPercent}%` }}
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tech text-[12px]">
-                    <span>
-                      [ {route.counts.completed}/{route.counts.total} CONCLUÍDAS ]
+                  <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px] tabular-nums">
+                    <span className="surface-pill text-[var(--fg-primary)]">
+                      {route.counts.completed}/{route.counts.total} CONCLUÍDAS
                     </span>
-                    <span>[ {route.counts.pending} PENDENTES ]</span>
+                    <span className="surface-pill text-[var(--fg-muted)]">
+                      {route.counts.pending} PENDENTES
+                    </span>
                     {route.counts.failed > 0 && (
-                      <span className="text-[#ff0000]">[ {route.counts.failed} FALHAS ]</span>
+                      <span className="px-2.5 py-1 rounded-[4px] bg-[#ff0000]/12 text-[#d32f2f]">
+                        {route.counts.failed} FALHAS
+                      </span>
                     )}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 font-mono-tech text-[12px] text-[var(--fg-muted)]">
+                <div className="flex flex-wrap items-center gap-3 font-mono-tech text-[12px] text-[var(--fg-muted)] tabular-nums">
                   <span>{formatDistance(route.estimatedDistanceMeters)}</span>
                   <span>•</span>
                   <span>{formatDuration(route.estimatedDurationSeconds)}</span>
@@ -138,7 +150,7 @@ export function DriverHomePage() {
                 <div className="pt-1">
                   <Link
                     to={`/app/rotas/${route.id}`}
-                    className="font-mono-tech w-full h-[50px] px-5 text-[12px] rounded-[4px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] inline-flex items-center justify-center gap-2 hover:opacity-90"
+                    className="font-mono-tech w-full h-[50px] px-5 text-[12px] rounded-[4px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
                   >
                     {isActive ? 'CONTINUAR ROTA' : 'ABRIR ROTA'}
                     <ArrowRight className="w-4 h-4" />

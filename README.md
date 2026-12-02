@@ -1,0 +1,118 @@
+# ControleRotas — Plataforma Inteligente de Gestão de Rotas e Entregas (MVP)
+
+Aplicação web multi-tenant para **planejamento e otimização de rotas**, **execução de entregas em campo pelo celular** e **acompanhamento gerencial em tempo real**.
+
+Construída seguindo rigorosamente **Spec Driven Development (SDD)** — consulte [docs/brd.md](./docs/brd.md), [docs/trd.md](./docs/trd.md), [docs/arquitetura.md](./docs/arquitetura.md) e [docs/sessao_agente.md](./docs/sessao_agente.md).
+
+---
+
+## Principais Capacidades Entregues (MVP — 8/8 Pacotes)
+
+- **Multi-tenant & RBAC (`RF-001`, `RF-002`, `RN-001`..`RN-003`):**
+  - Isolamento estrito por `tenantId` em todas as camadas (`authGuard`, `tenantGuard` e repositórios).
+  - Perfis: `SUPER_ADMIN` (gestão de empresas clientes), `MANAGER` (gestor da empresa) e `DRIVER` (motorista).
+  - Autenticação via JWT em cookie `HttpOnly` (`SameSite=Lax`), URL neutra `/app` com carregamento sob demanda por perfil (`React.lazy`) e proteção contra força bruta no login.
+- **Cadastro & Importação de Entregas (`RF-005`..`RF-007`, `RN-004`, `RN-005`):**
+  - Cadastro manual e importação em lote CSV/XLSX em 2 etapas obrigatórias (pré-validação individual sem escrita + correção inline + confirmação atômica).
+  - Provedor pluggable de geocodificação (ViaCEP + OSM/Nominatim/Photon no MVP ou Google Maps via `.env`) com `geocode_cache` persistente e zero PII.
+- **Planejamento, Otimização e Gestão de Imprevistos (`RF-008`..`RF-011`, `RN-006`..`RN-011`, `RN-016`):**
+  - Otimização de paradas com provedor pluggable (OSRM/ORS/Google) + fallback heurístico local **Nearest Neighbor + 2-opt** (`< 100 ms`).
+  - Visualização em mapa **Leaflet** (Carto Dark) e ajuste manual via `@dnd-kit` + botões `↑/↓`.
+  - Gestão de imprevistos em rotas ativas: inclusão urgente, remoção auditada, troca de motorista preservando `completedByDriverId` e encerramento manual devolvendo pendentes ao pool.
+- **Interface Mobile do Motorista (`RF-012`..`RF-016`, `RN-012`..`RN-016`, `RNF-005`):**
+  - Tema **Cream (`#f9f4eb` / `#010101`)** de alto contraste sob sol, alvos táteis de `50px`, zero rolagem horizontal.
+  - Deep Links gratuitos do Google Maps (parada individual e rota completa fatiada automaticamente em blocos de até 9 paradas) + cópia em 1 toque.
+  - Execução fora de ordem, 5 motivos padronizados de ocorrência (`OTHER` com observação obrigatória), nova tentativa em rota ativa e reversão auditada em `delivery_status_logs`.
+- **Painel do Dia em Tempo Real e Histórico (`RF-017`, `RF-018`, `RNF-003`, `RNF-004`):**
+  - Atualização instantânea via **SSE** (`GET /api/events/stream`) escopado por `tenantId`/`driverId` + TanStack Query.
+  - Painel consolidado por motorista com drill-down de paradas e histórico com filtros por período/motorista (incluindo inativos) e reagendamento em 1 clique de entregas `FAILED`.
+
+---
+
+## Pré-requisitos
+
+- **Node.js 20+ LTS** e **npm 10+**
+- **Zero Docker obrigatório** em desenvolvimento local (usa SQLite via Prisma; schema pronto para PostgreSQL em produção).
+
+---
+
+## Como Rodar Localmente (Setup em 1 Minuto)
+
+### 1. Backend (`http://localhost:3333`)
+
+```bash
+cd backend
+cp .env.example .env
+npm install
+npx prisma migrate dev
+npx prisma db seed
+npm run dev
+```
+
+### 2. Frontend (`http://localhost:5173`)
+
+Em outro terminal:
+
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Acesse `http://localhost:5173` no navegador.
+
+---
+
+## Credenciais de Seed Local (Ambiente de Desenvolvimento)
+
+> Apenas para testes locais (não expostas na interface de login).
+
+| Perfil | E-mail | Senha |
+| :--- | :--- | :--- |
+| **Administrador Geral (`SUPER_ADMIN`)** | `admin@rotas.local` | `Admin@123` |
+| **Gestor — Piloto Messias (`MANAGER`)** | `messias@piloto.local` | `Messias@123` |
+| **Motorista — Carlos (`DRIVER`)** | `carlos@piloto.local` | `Driver@123` |
+| **Motorista — João (`DRIVER`)** | `joao@piloto.local` | `Driver@123` |
+
+---
+
+## Scripts de Qualidade, Testes e Build
+
+### Backend (`backend/`)
+```bash
+npm run typecheck   # TypeScript strict (tsc --noEmit)
+npm run test        # Vitest + Supertest (unitários, integração e E2E dos 3 fluxos críticos)
+npm run build       # Compilação TypeScript para dist/
+```
+
+### Frontend (`frontend/`)
+```bash
+npm run typecheck   # TypeScript strict (tsc --noEmit)
+npm run test        # Vitest + Testing Library
+npm run build       # Build de produção Vite (sem sourcemaps, chunks hasheados)
+```
+
+---
+
+## Variáveis de Ambiente e Migração para Produção
+
+- **Backend (`backend/.env.example`):**
+  - `DATABASE_URL`: `file:./dev.db` localmente; para PostgreSQL em produção, altere `provider = "postgresql"` em `backend/prisma/schema.prisma`, aponte `DATABASE_URL` para a instância Postgres e execute `npx prisma migrate deploy`.
+  - `JWT_SECRET`: segredo aleatório com no mínimo 32 caracteres.
+  - `FRONTEND_URL`: origem permitida no CORS e SSE (ex.: `https://app.suaempresa.com.br`).
+  - `GEOCODING_PROVIDER`: `osm` (padrão gratuito), `google` (requer `GOOGLE_MAPS_API_KEY`) ou `mock`.
+  - `ROUTING_PROVIDER`: `osrm` (padrão gratuito), `ors` (requer `ORS_API_KEY`), `google` (requer `GOOGLE_MAPS_API_KEY`) ou `local` (heurística 2-opt offline).
+- **Frontend (`frontend/.env.example`):**
+  - `VITE_API_URL`: URL base da API (ex.: `http://localhost:3333/api`).
+
+---
+
+## Estrutura de Pastas
+
+```text
+├── docs/                  # Documentação SDD (BRD, TRD, Arquitetura, Memória de Sessão)
+├── .github/workflows/     # Pipeline CI (backend + frontend)
+├── backend/               # Fastify + TypeScript + Prisma + Zod + Vitest
+└── frontend/              # React 19 + Vite + Tailwind CSS v4 + Leaflet + @dnd-kit
+```

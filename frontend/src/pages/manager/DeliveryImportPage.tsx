@@ -240,7 +240,7 @@ export function DeliveryImportPage() {
       actions={
         <Link
           to="/app/entregas"
-          className="font-mono-tech inline-flex items-center justify-center gap-2 rounded-[4px] h-[50px] px-5 text-[11px] border border-[var(--border-rule)] text-[var(--fg-primary)] hover:border-[var(--fg-primary)] hover:bg-[var(--border-faint)] transition-colors"
+          className="font-mono-tech inline-flex items-center justify-center gap-2 rounded-[4px] h-[50px] px-5 text-[11px] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] border border-[var(--border-subtle)] text-[var(--fg-primary)] hover:bg-[var(--bg-surface-elevated)] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           Voltar para Entregas
@@ -250,7 +250,7 @@ export function DeliveryImportPage() {
       {importedCount !== null && (
         <div
           role="status"
-          className="mb-8 p-6 ruled-box border-[#2f7d4c]/70 bg-[#2f7d4c]/10 space-y-3"
+          className="mb-8 p-6 surface-panel bg-[#2f7d4c]/12 space-y-3"
         >
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-5 h-5 text-[#2f7d4c]" />
@@ -280,10 +280,10 @@ export function DeliveryImportPage() {
       {errorMessage && (
         <div
           role="alert"
-          className="mb-6 p-3.5 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm flex items-start justify-between gap-3"
+          className="mb-6 p-4 rounded-[8px] shadow-[var(--shadow-card)] bg-[#ff0000]/12 text-sm flex items-start justify-between gap-3"
         >
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-[#ff0000] shrink-0 mt-0.5" />
+            <AlertTriangle className="w-4 h-4 text-[#ff3b30] shrink-0 mt-0.5" />
             <span>{errorMessage}</span>
           </div>
           <button
@@ -297,11 +297,11 @@ export function DeliveryImportPage() {
       )}
 
       {/* Etapa 1: Download de Modelo e Upload */}
-      <section className="ruled-box p-6 space-y-5">
-        <div className="pb-4 ruled-bottom flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="surface-panel p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <MonoLabel>ETAPA 01 / 02</MonoLabel>
-            <h2 className="mt-2 text-xl font-bold uppercase">
+            <h2 className="mt-1.5 text-xl font-bold uppercase">
               Selecionar Planilha (.CSV ou .XLSX)
             </h2>
           </div>
@@ -320,7 +320,7 @@ export function DeliveryImportPage() {
           <div className="lg:col-span-8 space-y-3">
             <label
               htmlFor="import-file-input"
-              className="block p-5 rounded-[4px] border border-dashed border-[var(--border-rule)] hover:border-[var(--fg-primary)] transition-colors cursor-pointer bg-[var(--input-bg)]"
+              className="block p-5 rounded-[8px] border border-dashed border-[var(--border-rule)] hover:border-[var(--fg-primary)] transition-colors cursor-pointer bg-[var(--bg-surface-subtle)]"
             >
               <div className="flex items-center gap-3">
                 <FileSpreadsheet className="w-6 h-6 text-[var(--fg-muted)] shrink-0" />
@@ -363,21 +363,21 @@ export function DeliveryImportPage() {
       {rows && (
         <section className="mt-8 space-y-5">
           <div className="grid grid-cols-3 gap-4">
-            <div className="ruled-box p-4">
+            <div className="surface-card p-5">
               <MonoLabel>LINHAS LIDAS</MonoLabel>
-              <p className="mt-2 text-2xl font-bold">{totalCount}</p>
+              <p className="mt-2 text-2xl font-bold tabular-nums">{totalCount}</p>
             </div>
-            <div className="ruled-box p-4">
+            <div className="surface-card p-5">
               <MonoLabel dotColor="green">VÁLIDAS</MonoLabel>
-              <p className="mt-2 text-2xl font-bold">{validCount}</p>
+              <p className="mt-2 text-2xl font-bold tabular-nums">{validCount}</p>
             </div>
-            <div className="ruled-box p-4">
+            <div className="surface-card p-5">
               <MonoLabel dotColor={invalidCount > 0 ? 'red' : 'none'}>COM ERRO</MonoLabel>
-              <p className="mt-2 text-2xl font-bold">{invalidCount}</p>
+              <p className="mt-2 text-2xl font-bold tabular-nums">{invalidCount}</p>
             </div>
           </div>
 
-          <div className="pb-4 ruled-bottom flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="surface-panel p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <MonoLabel>{`ETAPA 02 / 02 • PRÉ-VALIDAÇÃO (${fileName ?? ''})`}</MonoLabel>
               <p className="mt-1 text-sm text-[var(--fg-muted)]">
@@ -425,10 +425,10 @@ export function DeliveryImportPage() {
                 key={tab.key}
                 type="button"
                 onClick={() => setPreviewFilter(tab.key)}
-                className={`font-mono-tech text-[11px] h-[34px] px-3 rounded-[4px] border cursor-pointer transition-colors ${
+                className={`font-mono-tech text-[11px] h-[34px] px-3 rounded-[4px] cursor-pointer transition-colors ${
                   previewFilter === tab.key
-                    ? 'border-[var(--fg-primary)] text-[var(--fg-primary)] bg-[var(--border-faint)]'
-                    : 'border-[var(--border-rule)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                    : 'bg-[var(--bg-surface)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
                 }`}
               >
                 {tab.label}
@@ -436,10 +436,10 @@ export function DeliveryImportPage() {
             ))}
           </div>
 
-          {/* Lista de Linhas Pré-Validadas */}
-          <div className="divide-y divide-[var(--border-rule)] ruled-top ruled-bottom">
+          {/* Lista de Linhas Pré-Validadas em cards separados */}
+          <div className="space-y-3">
             {visibleRows.map((row) => (
-              <div key={row.rowNumber} className="py-4 space-y-3">
+              <div key={row.rowNumber} className="surface-card p-4 space-y-3">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
                   <div className="lg:col-span-2 flex items-center gap-2.5">
                     <input
@@ -458,16 +458,16 @@ export function DeliveryImportPage() {
                   <div className="lg:col-span-6 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       {row.valid ? (
-                        <span className="font-mono-tech inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] border border-[#2f7d4c]/60 text-[#2f7d4c]">
+                        <span className="font-mono-tech inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] bg-[#2f7d4c]/14 text-[#4caf71]">
                           <CheckCircle2 className="w-3 h-3" />
                           VÁLIDA
                         </span>
                       ) : row.edited ? (
-                        <span className="font-mono-tech inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] border border-[#c98a1a]/60 text-[#c98a1a]">
+                        <span className="font-mono-tech inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] bg-[#c98a1a]/14 text-[#e0a236]">
                           EDITADA (REVALIDAR AO CONFIRMAR)
                         </span>
                       ) : (
-                        <span className="font-mono-tech inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] border border-[#ff0000]/60 text-[#ff0000]">
+                        <span className="font-mono-tech inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] bg-[#ff0000]/14 text-[#ff3b30]">
                           <XCircle className="w-3 h-3" />
                           BLOQUEADA
                         </span>
@@ -478,18 +478,18 @@ export function DeliveryImportPage() {
                       </p>
 
                       {row.data.orderCode && (
-                        <span className="font-mono-tech text-[10px] text-[var(--fg-muted)]">
-                          [{row.data.orderCode}]
+                        <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
+                          {row.data.orderCode}
                         </span>
                       )}
                     </div>
 
-                    <p className="mt-1 text-sm text-[var(--fg-primary)]">
+                    <p className="mt-1.5 text-sm text-[var(--fg-primary)]">
                       {row.data.addressText || '(Sem endereço)'}
                     </p>
 
                     {row.errors.length > 0 && !row.edited && (
-                      <ul className="mt-1.5 space-y-0.5 text-xs text-[#ff0000]">
+                      <ul className="mt-1.5 space-y-0.5 text-xs text-[#ff3b30]">
                         {row.errors.map((errText, idx) => (
                           <li key={idx}>• {errText}</li>
                         ))}
@@ -497,7 +497,7 @@ export function DeliveryImportPage() {
                     )}
 
                     {row.geocode && row.valid && (
-                      <p className="mt-1 font-mono-tech text-[10px] text-[var(--fg-muted)]">
+                      <p className="mt-1 font-mono-tech text-[10px] text-[var(--fg-muted)] tabular-nums">
                         COORDENADAS: {row.geocode.lat.toFixed(4)}, {row.geocode.lng.toFixed(4)}
                         {row.geocode.fromCache ? ' • CACHE' : ''}
                       </p>
@@ -517,7 +517,7 @@ export function DeliveryImportPage() {
                 </div>
 
                 {row.isEditing && (
-                  <div className="p-4 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="surface-inset p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
                       <label className="block font-mono-tech text-[10px] text-[var(--fg-muted)] mb-1">
                         DESTINATÁRIO *
@@ -528,7 +528,7 @@ export function DeliveryImportPage() {
                         onChange={(e) =>
                           updateRowField(row.rowNumber, 'recipientName', e.target.value)
                         }
-                        className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--bg-canvas)] text-sm text-[var(--fg-primary)]"
+                        className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)]"
                       />
                     </div>
                     <div>
@@ -541,7 +541,7 @@ export function DeliveryImportPage() {
                         onChange={(e) =>
                           updateRowField(row.rowNumber, 'addressText', e.target.value)
                         }
-                        className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--bg-canvas)] text-sm text-[var(--fg-primary)]"
+                        className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)]"
                       />
                     </div>
                     <div>
@@ -554,7 +554,7 @@ export function DeliveryImportPage() {
                         onChange={(e) =>
                           updateRowField(row.rowNumber, 'recipientPhone', e.target.value)
                         }
-                        className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--bg-canvas)] text-sm text-[var(--fg-primary)]"
+                        className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)]"
                       />
                     </div>
                     <div>
@@ -569,7 +569,7 @@ export function DeliveryImportPage() {
                           onChange={(e) =>
                             updateRowField(row.rowNumber, 'orderCode', e.target.value)
                           }
-                          className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--bg-canvas)] text-sm text-[var(--fg-primary)]"
+                          className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)]"
                         />
                         <input
                           type="text"
@@ -578,7 +578,7 @@ export function DeliveryImportPage() {
                           onChange={(e) =>
                             updateRowField(row.rowNumber, 'notes', e.target.value)
                           }
-                          className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--bg-canvas)] text-sm text-[var(--fg-primary)]"
+                          className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)]"
                         />
                       </div>
                     </div>

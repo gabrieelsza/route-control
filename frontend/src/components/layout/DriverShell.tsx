@@ -3,6 +3,7 @@ import { ArrowLeft, LogOut } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { Button } from '../ui/Button';
+import { ConnectionPausedBanner } from '../ui/ErrorDisplay';
 import { MonoLabel } from '../ui/MonoLabel';
 
 interface DriverShellProps {
@@ -27,12 +28,12 @@ export function DriverShell({
   return (
     <div
       data-theme="cream"
-      className="min-h-screen w-full overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--fg-primary)] flex flex-col"
+      className="min-h-[100dvh] w-full overflow-x-clip bg-[var(--bg-canvas)] text-[var(--fg-primary)] flex flex-col"
     >
-      <header className="sticky top-0 z-20 bg-[var(--bg-canvas)] ruled-bottom px-4 py-3">
-        <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-20 bg-[var(--bg-nav)] backdrop-blur-md shadow-[var(--shadow-nav)] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+        <div className="max-w-lg mx-auto flex flex-nowrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <MonoLabel dotColor="green" className="text-[12px]">
+            <MonoLabel dotColor="green" className="text-[11px]">
               {user?.tenantName ?? 'MOTORISTA'}
             </MonoLabel>
             <p className="text-sm font-bold truncate mt-0.5">{user?.name}</p>
@@ -56,11 +57,12 @@ export function DriverShell({
 
       <main className="flex-1 px-4 py-5 pb-10">
         <div className="max-w-lg mx-auto">
+          <ConnectionPausedBanner />
           {backTo && (
-            <div className="mb-3">
+            <div className="mb-4">
               <Link
                 to={backTo}
-                className="font-mono-tech text-[12px] inline-flex items-center gap-2 min-h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-primary)] hover:bg-[var(--border-faint)]"
+                className="font-mono-tech text-[12px] inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-[4px] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] text-[var(--fg-primary)] hover:bg-[var(--bg-surface-subtle)] transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 {backLabel}
@@ -68,16 +70,18 @@ export function DriverShell({
             </div>
           )}
 
-          <div className="pb-4 ruled-bottom">
-            <h1 className="text-2xl font-bold uppercase leading-[0.98] break-words">
+          <div className="pb-1">
+            <h1 className="text-2xl font-bold uppercase leading-[1.05] break-words">
               {title}
             </h1>
             {subtitle && (
-              <p className="mt-1.5 text-sm text-[var(--fg-muted)] break-words">{subtitle}</p>
+              <p className="mt-1.5 text-sm text-[var(--fg-muted)] break-words leading-relaxed">
+                {subtitle}
+              </p>
             )}
           </div>
 
-          <div className="mt-4">{children}</div>
+          <div className="mt-5">{children}</div>
         </div>
       </main>
     </div>

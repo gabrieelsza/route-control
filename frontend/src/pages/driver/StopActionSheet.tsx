@@ -153,10 +153,10 @@ export function StopActionSheet({
       }}
     >
       <div
-        className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[var(--bg-canvas)] text-[var(--fg-primary)] border-t sm:border border-[var(--border-rule)] rounded-t-[4px] sm:rounded-[4px] p-5"
+        className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-[var(--shadow-modal)] rounded-t-[12px] sm:rounded-[10px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 pb-3.5 ruled-bottom">
+        <div className="flex items-start justify-between gap-3 pb-2">
           <div className="min-w-0">
             <MonoLabel
               dotColor={mode === 'fail' ? 'red' : mode === 'complete' ? 'green' : 'amber'}
@@ -176,7 +176,7 @@ export function StopActionSheet({
             onClick={onClose}
             disabled={isSubmitting}
             aria-label="Fechar painel de ação"
-            className="h-[40px] w-[40px] rounded-[4px] border border-[var(--border-rule)] inline-flex items-center justify-center text-[var(--fg-primary)] hover:bg-[var(--border-faint)] cursor-pointer shrink-0"
+            className="h-[40px] w-[40px] rounded-[4px] bg-[var(--bg-surface-subtle)] inline-flex items-center justify-center text-[var(--fg-primary)] hover:opacity-80 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -345,8 +345,15 @@ export function StopActionSheet({
                       }`}
                     >
                       <span className="text-sm font-bold">{option.label}</span>
-                      <span className="font-mono-tech text-[11px]">
-                        {selected ? '[ SELECIONADO ]' : '[ ESCOLHER ]'}
+                      <span className="font-mono-tech text-[11px] inline-flex items-center gap-1">
+                        {selected ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            SELECIONADO
+                          </>
+                        ) : (
+                          'ESCOLHER'
+                        )}
                       </span>
                     </button>
                   );

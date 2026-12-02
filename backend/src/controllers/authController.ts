@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { env } from '../config/env.js';
 import { AUTH_COOKIE_NAME } from '../middlewares/authGuard.js';
+import { resetLoginRateLimitForKey } from '../middlewares/loginRateLimit.js';
 import { loginSchema } from '../schemas/authSchema.js';
 import { authService } from '../services/authService.js';
 
@@ -8,6 +9,7 @@ export const authController = {
   async login(request: FastifyRequest, reply: FastifyReply) {
     const parsed = loginSchema.parse(request.body);
     const result = await authService.login(request.server, parsed);
+    resetLoginRateLimitForKey(request);
 
     reply.setCookie(AUTH_COOKIE_NAME, result.token, {
       httpOnly: true,

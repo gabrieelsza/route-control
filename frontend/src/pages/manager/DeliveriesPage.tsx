@@ -13,7 +13,9 @@ import {
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
+import { ErrorState } from '../../components/ui/ErrorDisplay';
 import { Field } from '../../components/ui/Field';
+import { LoadingState } from '../../components/ui/LoadingScreen';
 import { Modal } from '../../components/ui/Modal';
 import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -78,7 +80,7 @@ export function DeliveriesPage() {
 
   const statusParam = statusTab === 'ALL' ? undefined : statusTab;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['deliveries', { status: statusParam, search, dateFrom, dateTo, availableOnly }],
     queryFn: () =>
       deliveryService.listDeliveries({
@@ -270,10 +272,10 @@ export function DeliveriesPage() {
       subtitle="Cadastre entregas manualmente ou importe planilhas com pré-validação de endereço. Filtre pendências, acompanhe rotas vinculadas e reagende falhas."
       navItems={MANAGER_NAV_ITEMS}
       actions={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
             to="/app/entregas/importar"
-            className="font-mono-tech inline-flex items-center justify-center gap-2 rounded-[4px] h-[50px] px-5 text-[11px] border border-[var(--border-rule)] text-[var(--fg-primary)] hover:border-[var(--fg-primary)] hover:bg-[var(--border-faint)] transition-colors"
+            className="font-mono-tech inline-flex items-center justify-center gap-2 rounded-[4px] h-[50px] px-5 text-[11px] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] border border-[var(--border-subtle)] text-[var(--fg-primary)] hover:bg-[var(--bg-surface-elevated)] transition-colors"
           >
             <Upload className="w-4 h-4" />
             Importar Planilha
@@ -293,12 +295,12 @@ export function DeliveriesPage() {
       {feedback && (
         <div
           role="status"
-          className={`mb-6 p-3.5 rounded-[4px] border text-sm flex items-center justify-between gap-3 ${
+          className={`mb-6 p-4 rounded-[8px] shadow-[var(--shadow-card)] text-sm flex items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'border-[#2f7d4c]/60 bg-[#2f7d4c]/10'
+              ? 'bg-[#2f7d4c]/14 text-[var(--fg-primary)]'
               : feedback.type === 'warning'
-                ? 'border-[#c98a1a]/70 bg-[#c98a1a]/10'
-                : 'border-[#ff0000]/60 bg-[#ff0000]/10'
+                ? 'bg-[#c98a1a]/14 text-[var(--fg-primary)]'
+                : 'bg-[#ff0000]/14 text-[var(--fg-primary)]'
           }`}
         >
           <span>{feedback.text}</span>
@@ -312,18 +314,18 @@ export function DeliveriesPage() {
         </div>
       )}
 
-      {/* Barra de Status e Filtros Combinados (RF-007) */}
-      <div className="pb-4 ruled-bottom space-y-3">
+      {/* Barra de Status e Filtros Combinados em painel elevado (RF-007) */}
+      <section className="surface-panel p-4 mb-6 space-y-3.5">
         <div className="flex flex-wrap items-center gap-2">
           {tabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => setStatusTab(tab.key)}
-              className={`font-mono-tech text-[11px] h-[36px] px-3 rounded-[4px] border cursor-pointer transition-colors ${
+              className={`font-mono-tech text-[11px] h-[34px] px-3 rounded-[4px] cursor-pointer transition-colors tabular-nums ${
                 statusTab === tab.key
-                  ? 'border-[var(--fg-primary)] text-[var(--fg-primary)] bg-[var(--border-faint)]'
-                  : 'border-[var(--border-rule)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                  : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-surface-elevated)]'
               }`}
             >
               {tab.label}
@@ -340,7 +342,7 @@ export function DeliveriesPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar destinatário, endereço, pedido ou telefone..."
-              className="w-full h-[38px] pl-9 pr-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+              className="w-full h-[40px] pl-9 pr-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
             />
           </div>
 
@@ -350,7 +352,7 @@ export function DeliveriesPage() {
               aria-label="Data inicial"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-xs font-mono-tech text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+              className="w-full h-[40px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-xs font-mono-tech text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
             />
           </div>
 
@@ -360,7 +362,7 @@ export function DeliveriesPage() {
               aria-label="Data final"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="w-full h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-xs font-mono-tech text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+              className="w-full h-[40px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-xs font-mono-tech text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
             />
           </div>
 
@@ -386,24 +388,23 @@ export function DeliveriesPage() {
             )}
           </div>
         </div>
-      </div>
+      </section>
 
-      {isLoading && (
-        <p className="py-10 font-mono-tech text-xs text-[var(--fg-muted)]">
-          CARREGANDO ENTREGAS...
-        </p>
+      {(isLoading || (isError && isFetching)) && (
+        <LoadingState
+          label="CARREGANDO ENTREGAS..."
+          description="Buscando carteira de entregas e status operacionais."
+        />
       )}
 
-      {isError && (
-        <p className="py-10 text-sm text-[#ff0000]">
-          Não foi possível carregar as entregas da empresa.
-        </p>
+      {isError && !isFetching && (
+        <ErrorState error={error} onRetry={() => refetch()} isRetrying={isFetching} />
       )}
 
       {!isLoading && !isError && deliveries.length === 0 && (
-        <div className="py-12 ruled-bottom">
+        <div className="surface-panel p-8 text-center">
           <p className="font-bold text-base">Nenhuma entrega encontrada</p>
-          <p className="mt-1 text-sm text-[var(--fg-muted)]">
+          <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
             {hasActiveFilters
               ? 'Ajuste os filtros aplicados ou limpe a busca para visualizar todas as entregas.'
               : 'Cadastre uma nova entrega manualmente ou importe uma planilha CSV/XLSX.'}
@@ -412,7 +413,7 @@ export function DeliveriesPage() {
       )}
 
       {!isLoading && !isError && deliveries.length > 0 && (
-        <div className="divide-y divide-[var(--border-rule)] ruled-bottom">
+        <div className="space-y-3">
           {deliveries.map((item) => {
             const isLocked = item.status === 'COMPLETED' || item.status === 'CANCELLED';
             const canDelete = !isLocked && item.currentRouteId === null && item.status !== 'IN_ROUTE';
@@ -421,22 +422,22 @@ export function DeliveriesPage() {
             return (
               <div
                 key={item.id}
-                className="py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center"
+                className="surface-card-interactive p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center"
               >
                 {/* Destinatário e Endereço */}
                 <div className="lg:col-span-5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-bold text-base truncate">{item.recipientName}</p>
                     {item.orderCode && (
-                      <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[var(--border-rule)] text-[var(--fg-muted)]">
+                      <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
                         {item.orderCode}
                       </span>
                     )}
                     <span
-                      className={`font-mono-tech inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-[4px] border ${
+                      className={`font-mono-tech inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] ${
                         item.geocoded
-                          ? 'border-[#2f7d4c]/50 text-[#2f7d4c]'
-                          : 'border-[#c98a1a]/60 text-[#c98a1a]'
+                          ? 'bg-[#2f7d4c]/14 text-[#4caf71]'
+                          : 'bg-[#c98a1a]/14 text-[#e0a236]'
                       }`}
                       title={
                         item.geocoded
@@ -449,11 +450,11 @@ export function DeliveriesPage() {
                     </span>
                   </div>
 
-                  <p className="text-sm text-[var(--fg-primary)] mt-1 leading-[1.35]">
+                  <p className="text-sm text-[var(--fg-primary)] mt-1.5 leading-[1.4]">
                     {item.addressText}
                   </p>
 
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--fg-muted)]">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--fg-muted)]">
                     {item.recipientPhone && <span>Tel: {item.recipientPhone}</span>}
                     <span>Criada em {formatDateBr(item.createdAt)}</span>
                     {item.notes && <span className="truncate max-w-md">Obs: {item.notes}</span>}
@@ -461,11 +462,11 @@ export function DeliveriesPage() {
                 </div>
 
                 {/* Rota Vinculada / Histórico de Tentativa */}
-                <div className="lg:col-span-4 min-w-0">
+                <div className="lg:col-span-4 min-w-0 surface-inset p-3">
                   {item.currentRoute ? (
                     <div>
-                      <MonoLabel className="mb-1">ROTA VINCULADA</MonoLabel>
-                      <p className="text-xs font-medium text-[var(--fg-primary)] truncate">
+                      <MonoLabel className="mb-1 text-[10px]">ROTA VINCULADA</MonoLabel>
+                      <p className="text-xs font-semibold text-[var(--fg-primary)] truncate">
                         {item.currentRoute.title}
                       </p>
                       <p className="text-xs text-[var(--fg-muted)] mt-0.5">
@@ -474,7 +475,7 @@ export function DeliveriesPage() {
                     </div>
                   ) : item.lastAttempt && item.lastAttempt.status === 'FAILED' ? (
                     <div>
-                      <MonoLabel dotColor="red" className="mb-1">
+                      <MonoLabel dotColor="red" className="mb-1 text-[10px]">
                         {`TENTATIVA ANTERIOR (${item.attemptsCount})`}
                       </MonoLabel>
                       <p className="text-xs text-[var(--fg-primary)]">
@@ -492,7 +493,7 @@ export function DeliveriesPage() {
                     </div>
                   ) : item.lastAttempt && item.status === 'COMPLETED' ? (
                     <div>
-                      <MonoLabel dotColor="green" className="mb-1">
+                      <MonoLabel dotColor="green" className="mb-1 text-[10px]">
                         ENTREGA FINALIZADA
                       </MonoLabel>
                       <p className="text-xs text-[var(--fg-primary)] truncate">
@@ -506,7 +507,7 @@ export function DeliveriesPage() {
                     </div>
                   ) : (
                     <div>
-                      <MonoLabel className="mb-1">DISPONIBILIDADE</MonoLabel>
+                      <MonoLabel className="mb-1 text-[10px]">DISPONIBILIDADE</MonoLabel>
                       <p className="text-xs text-[var(--fg-muted)]">
                         {item.canBeScheduled
                           ? 'Livre para inclusão em nova rota'
@@ -575,7 +576,7 @@ export function DeliveriesPage() {
             required
             value={recipientName}
             onChange={(e) => setRecipientName(e.target.value)}
-            placeholder="Ex.: Padaria Bela Vista"
+            placeholder="Ex.: Sabin — Asa Sul (Centro Clínico Sul)"
           />
 
           <Field
@@ -584,8 +585,8 @@ export function DeliveriesPage() {
             required
             value={addressText}
             onChange={(e) => setAddressText(e.target.value)}
-            placeholder="Ex.: Rua Frei Caneca, 512 - Consolação, São Paulo - SP"
-            hint="Inclua rua, número, bairro/cidade ou CEP para geocodificação automática."
+            placeholder="Ex.: SHLS 716, Conjunto L, Bloco 2 - Asa Sul, Brasília - DF"
+            hint="Inclua quadra/rua, lote/número, região administrativa ou CEP para geocodificação automática."
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -594,14 +595,14 @@ export function DeliveriesPage() {
               label="TELEFONE (OPCIONAL)"
               value={recipientPhone}
               onChange={(e) => setRecipientPhone(e.target.value)}
-              placeholder="(11) 99999-0000"
+              placeholder="(61) 3329-8000"
             />
             <Field
               id="delivery-order"
               label="CÓDIGO / PEDIDO (OPCIONAL)"
               value={orderCode}
               onChange={(e) => setOrderCode(e.target.value)}
-              placeholder="Ex.: PED-2040"
+              placeholder="Ex.: SAB-2040"
             />
           </div>
 
@@ -610,13 +611,13 @@ export function DeliveriesPage() {
             label="OBSERVAÇÕES (OPCIONAL)"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Ex.: Entregar na porta lateral até 17h"
+            placeholder="Ex.: Entregar na recepção técnica até 17h"
           />
 
           {createError && (
             <div
               role="alert"
-              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+              className="p-3 rounded-[6px] bg-[#ff0000]/12 text-sm text-[#ff3b30]"
             >
               {createError}
             </div>
@@ -688,7 +689,7 @@ export function DeliveriesPage() {
           {editError && (
             <div
               role="alert"
-              className="p-3 rounded-[4px] border border-[#ff0000]/60 bg-[#ff0000]/10 text-sm"
+              className="p-3 rounded-[6px] bg-[#ff0000]/12 text-sm text-[#ff3b30]"
             >
               {editError}
             </div>

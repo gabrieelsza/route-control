@@ -1,3 +1,4 @@
+import type { Writable } from 'node:stream';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -5,33 +6,39 @@ import jwt from '@fastify/jwt';
 import multipart from '@fastify/multipart';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { env } from './config/env.js';
+import { createLoggerOptions } from './config/logger.js';
+import { isAllowedOrigin } from './utils/corsOrigin.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { adminRoutes } from './routes/adminRoutes.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { companyRoutes } from './routes/companyRoutes.js';
+import { dashboardRoutes } from './routes/dashboardRoutes.js';
 import { deliveryRoutes } from './routes/deliveryRoutes.js';
 import { driverRoutes } from './routes/driverRoutes.js';
 import { driversRoutes } from './routes/driversRoutes.js';
+import { eventsRoutes } from './routes/eventsRoutes.js';
 import { healthRoutes } from './routes/healthRoutes.js';
 import { routeRoutes } from './routes/routeRoutes.js';
 
-export function buildApp(): FastifyInstance {
+export interface BuildAppOptions {
+  logStream?: Writable;
+}
+
+export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const app = Fastify({
-    logger:
-      env.NODE_ENV === 'test'
-        ? false
-        : {
-            level: 'info',
-            redact: ['req.headers.authorization', 'req.headers.cookie'],
-          },
+    logger: createLoggerOptions(env.NODE_ENV, options.logStream),
   });
 
   app.register(helmet, {
     contentSecurityPolicy: false,
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'no-referrer' },
   });
 
   app.register(cors, {
-    origin: env.FRONTEND_URL,
+    origin: (origin, cb) => {
+      cb(null, isAllowedOrigin(origin));
+    },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
@@ -49,6 +56,40 @@ export function buildApp(): FastifyInstance {
     },
   });
 
+  // RNF-001: impede cache indevido de dados operacionais/sessão em proxies intermediários
+  app.addHook('onSend', async (request, reply, payload) => {
+    if (request.url.startsWith('/api/') && !reply.hasHeader('cache-control')) {
+      reply.header('Cache-Control', 'no-store');
+    }
+    return payload;
+  });
+
+  // RNF-004 & RNF-002: log estruturado JSON sem vazar PII/senhas/tokens
+  app.addHook('onResponse', async (request, reply) => {
+    request.log.info(
+      {
+        requestId: request.id,
+        tenantId: request.auth?.tenantId ?? null,
+        userId: request.auth?.userId ?? null,
+        route: request.routeOptions?.url ?? request.url.split('?')[0],
+        method: request.method,
+        statusCode: reply.statusCode,
+        durationMs: Number(reply.elapsedTime.toFixed(2)),
+      },
+      'request completed'
+    );
+  });
+
+  app.setNotFoundHandler((_request, reply) => {
+    reply.status(404).send({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Recurso não encontrado.',
+        details: [],
+      },
+    });
+  });
+
   app.setErrorHandler(errorHandler);
 
   app.register(healthRoutes);
@@ -59,6 +100,8 @@ export function buildApp(): FastifyInstance {
   app.register(deliveryRoutes);
   app.register(routeRoutes);
   app.register(driverRoutes);
+  app.register(dashboardRoutes);
+  app.register(eventsRoutes);
 
   return app;
 }

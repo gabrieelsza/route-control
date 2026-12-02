@@ -16,9 +16,12 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { DriverShell } from '../../components/layout/DriverShell';
 import { Button } from '../../components/ui/Button';
+import { ErrorState } from '../../components/ui/ErrorDisplay';
+import { LoadingState } from '../../components/ui/LoadingScreen';
 import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { ApiClientError } from '../../services/apiClient';
+import { isConnectionPaused, resetConnectionState } from '../../services/connectionState';
 import { driverRoutesService } from '../../services/driverRoutesService';
 import type {
   CompleteStopPayload,
@@ -91,12 +94,14 @@ export function DriverRoutePage() {
 
   const queryKey = ['driver', 'route', routeId];
 
-  const { data, isLoading, isError, isFetching, refetch } = useQuery({
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey,
     queryFn: () => driverRoutesService.getRoute(routeId!),
     enabled: Boolean(routeId) && !finishedSnapshot,
-    refetchInterval: finishedSnapshot ? false : 15000,
-    refetchOnWindowFocus: !finishedSnapshot,
+    refetchInterval: (query) =>
+      finishedSnapshot || query.state.status === 'error' || isConnectionPaused() ? false : 15_000,
+    refetchOnWindowFocus: (query) =>
+      !finishedSnapshot && query.state.status !== 'error' && !isConnectionPaused(),
   });
 
   const activeData: DriverRouteDetailResponse | undefined = finishedSnapshot ?? data;
@@ -358,12 +363,13 @@ export function DriverRoutePage() {
   const isSheetSubmitting =
     completeMutation.isPending || failMutation.isPending || revertMutation.isPending;
 
-  if (isLoading && !activeData) {
+  if ((isLoading || (isError && isFetching)) && !activeData) {
     return (
       <DriverShell title="CARREGANDO ROTA" backTo="/app">
-        <p className="py-8 font-mono-tech text-[12px] text-[var(--fg-muted)]">
-          BUSCANDO PARADAS DA ROTA...
-        </p>
+        <LoadingState
+          label="BUSCANDO PARADAS DA ROTA..."
+          description="Preparando sequência de entregas e endereços."
+        />
       </DriverShell>
     );
   }
@@ -371,20 +377,33 @@ export function DriverRoutePage() {
   if ((isError || !route) && !activeData) {
     return (
       <DriverShell title="ROTA INDISPONÍVEL" backTo="/app">
-        <div className="ruled-box p-5 bg-[var(--bg-surface)] space-y-3">
-          <p className="font-bold text-base text-[#ff0000]">
-            Não foi possível abrir esta rota.
-          </p>
-          <p className="text-sm text-[var(--fg-muted)]">
-            Ela pode ter sido encerrada, reatribuída ou ainda estar em rascunho.
-          </p>
-          <Link
-            to="/app"
-            className="font-mono-tech w-full h-[50px] px-5 text-[12px] rounded-[4px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] inline-flex items-center justify-center"
-          >
-            VOLTAR PARA MINHAS ROTAS
-          </Link>
-        </div>
+        <ErrorState
+          error={error}
+          variant={isError ? undefined : 'not_found'}
+          title={!isError ? 'ROTA INDISPONÍVEL' : undefined}
+          description={
+            !isError
+              ? 'Ela pode ter sido encerrada, reatribuída ou ainda estar em rascunho.'
+              : undefined
+          }
+          onRetry={
+            isError
+              ? () => {
+                  resetConnectionState();
+                  return refetch();
+                }
+              : undefined
+          }
+          isRetrying={isFetching}
+          secondaryAction={
+            <Link
+              to="/app"
+              className="font-mono-tech h-[38px] px-4 text-[11px] rounded-[4px] bg-[var(--bg-surface-elevated)] border border-[var(--border-rule)] text-[var(--fg-primary)] inline-flex items-center justify-center"
+            >
+              Minhas rotas
+            </Link>
+          }
+        />
       </DriverShell>
     );
   }
@@ -418,30 +437,34 @@ export function DriverRoutePage() {
       }
     >
       {/* Status + métricas */}
-      <section className="space-y-3 pb-4 ruled-bottom">
+      <section className="surface-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <StatusBadge status={route!.status} />
-          <div className="font-mono-tech text-[12px] text-[var(--fg-muted)] flex items-center gap-2">
+          <div className="font-mono-tech text-[12px] text-[var(--fg-muted)] flex items-center gap-2 tabular-nums">
             <span>{formatDistance(route!.estimatedDistanceMeters)}</span>
             <span>•</span>
             <span>{formatDuration(route!.estimatedDurationSeconds)}</span>
           </div>
         </div>
 
-        <div className="w-full h-[6px] rounded-[4px] bg-[var(--border-faint)] overflow-hidden">
+        <div className="w-full h-[6px] rounded-[4px] bg-[var(--bg-surface-subtle)] overflow-hidden">
           <div
             className="h-full bg-[var(--fg-primary)] transition-all"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tech text-[12px]">
-          <span>
-            [ {counts.completed}/{counts.total} CONCLUÍDAS ]
+        <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px] tabular-nums">
+          <span className="surface-pill text-[var(--fg-primary)]">
+            {counts.completed}/{counts.total} CONCLUÍDAS
           </span>
-          <span>[ {counts.pending} PENDENTES ]</span>
+          <span className="surface-pill text-[var(--fg-muted)]">
+            {counts.pending} PENDENTES
+          </span>
           {counts.failed > 0 && (
-            <span className="text-[#ff0000]">[ {counts.failed} FALHAS ]</span>
+            <span className="px-2.5 py-1 rounded-[4px] bg-[#ff0000]/12 text-[#d32f2f]">
+              {counts.failed} FALHAS
+            </span>
           )}
           {route!.startedAt && (
             <span className="text-[var(--fg-muted)]">
@@ -455,15 +478,15 @@ export function DriverRoutePage() {
       {pageBanner && (
         <div
           role={pageBanner.type === 'error' ? 'alert' : 'status'}
-          className={`mt-4 p-3.5 rounded-[4px] border bg-[var(--bg-surface)] text-sm flex items-start justify-between gap-3 ${
+          className={`mt-4 p-4 rounded-[8px] shadow-[var(--shadow-card)] text-sm flex items-start justify-between gap-3 ${
             pageBanner.type === 'error'
-              ? 'border-[#ff0000] text-[#ff0000]'
-              : 'border-[#2f7d4c] text-[var(--fg-primary)]'
+              ? 'bg-[#ff0000]/12 text-[#b71c1c]'
+              : 'bg-[#2f7d4c]/12 text-[var(--fg-primary)]'
           }`}
         >
           <div className="flex items-start gap-2">
             {pageBanner.type === 'error' ? (
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#ff0000]" />
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#d32f2f]" />
             ) : (
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#2f7d4c]" />
             )}
@@ -481,7 +504,7 @@ export function DriverRoutePage() {
 
       {/* Ação principal de ciclo de vida: INICIAR ROTA (RF-013) */}
       {isPublished && (
-        <section className="mt-4 ruled-box p-4 bg-[var(--bg-surface)] space-y-3">
+        <section className="mt-4 surface-card p-5 space-y-3">
           <MonoLabel dotColor="amber" className="text-[12px]">
             PRONTO PARA SAIR
           </MonoLabel>
@@ -505,7 +528,7 @@ export function DriverRoutePage() {
 
       {/* Ação de encerramento quando todas as paradas têm desfecho (RN-016) */}
       {isInProgress && activeData?.allStopsResolved && (
-        <section className="mt-4 ruled-box p-4 bg-[var(--bg-surface)] border-[var(--fg-primary)] space-y-3">
+        <section className="mt-4 surface-card p-5 ring-1 ring-[var(--fg-primary)]/25 space-y-3">
           <MonoLabel dotColor="green" className="text-[12px]">
             TODAS AS PARADAS FINALIZADAS
           </MonoLabel>
@@ -530,7 +553,7 @@ export function DriverRoutePage() {
 
       {/* Confirmação pós-encerramento (RN-015: somente leitura) */}
       {isCompleted && (
-        <section className="mt-4 ruled-box p-4 bg-[var(--bg-surface)] space-y-3">
+        <section className="mt-4 surface-card p-5 space-y-3">
           <MonoLabel dotColor="green" className="text-[12px]">
             ROTA CONCLUÍDA • SOMENTE LEITURA
           </MonoLabel>
@@ -548,12 +571,12 @@ export function DriverRoutePage() {
 
       {/* Navegação completa no Google Maps (RF-013 / TRD §6 — blocos de até 9 paradas) */}
       {!isCompleted && mapsLegs.length > 0 && (
-        <section className="mt-4 ruled-box p-4 bg-[var(--bg-surface)] space-y-2.5">
+        <section className="mt-4 surface-card p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <MonoLabel dotColor="green" className="text-[12px]">
               NAVEGAÇÃO GOOGLE MAPS
             </MonoLabel>
-            <span className="font-mono-tech text-[11px] text-[var(--fg-muted)]">
+            <span className="font-mono-tech text-[11px] text-[var(--fg-muted)] tabular-nums">
               {pendingStopsForMaps.length} PENDENTE(S)
             </span>
           </div>
@@ -572,7 +595,7 @@ export function DriverRoutePage() {
                 href={leg.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-mono-tech w-full min-h-[50px] px-4 py-2 text-[12px] rounded-[4px] border border-[var(--fg-primary)] bg-[var(--bg-canvas)] text-[var(--fg-primary)] inline-flex items-center justify-center gap-2 hover:bg-[var(--border-faint)] text-center"
+                className="font-mono-tech w-full min-h-[50px] px-4 py-2 text-[12px] rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-primary)] inline-flex items-center justify-center gap-2 hover:opacity-85 transition-opacity text-center font-semibold"
               >
                 <Navigation className="w-4 h-4 shrink-0" />
                 <span>{leg.label}</span>
@@ -583,9 +606,9 @@ export function DriverRoutePage() {
       )}
 
       {/* Filtros de parada */}
-      <section className="mt-5">
+      <section className="mt-6 space-y-4">
         <div
-          className="flex flex-wrap gap-2 pb-3 ruled-bottom"
+          className="flex flex-wrap gap-2"
           role="tablist"
           aria-label="Filtrar paradas da rota"
         >
@@ -605,10 +628,10 @@ export function DriverRoutePage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(tab.id)}
-                className={`font-mono-tech h-[38px] px-3 rounded-[4px] text-[12px] border cursor-pointer ${
+                className={`font-mono-tech h-[38px] px-3.5 rounded-[4px] text-[12px] cursor-pointer transition-colors ${
                   active
-                    ? 'bg-[var(--fg-primary)] text-[var(--bg-canvas)] border-[var(--fg-primary)]'
-                    : 'bg-transparent text-[var(--fg-primary)] border-[var(--border-rule)] hover:bg-[var(--border-faint)]'
+                    ? 'bg-[var(--fg-primary)] text-[var(--bg-canvas)] shadow-[var(--shadow-card)]'
+                    : 'bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-[var(--shadow-card)] hover:bg-[var(--bg-surface-subtle)]'
                 }`}
               >
                 {tab.label}
@@ -617,15 +640,15 @@ export function DriverRoutePage() {
           })}
         </div>
 
-        {/* Lista de paradas em Ruled Rows */}
+        {/* Lista de paradas em cards elevados */}
         {filteredStops.length === 0 ? (
-          <div className="py-8 text-center">
+          <div className="surface-card py-8 text-center">
             <p className="font-mono-tech text-[12px] text-[var(--fg-muted)]">
               NENHUMA PARADA NESTE FILTRO.
             </p>
           </div>
         ) : (
-          <ol className="divide-y divide-[var(--border-rule)] ruled-bottom">
+          <ol className="space-y-3.5">
             {filteredStops.map((stop) => {
               const singleMapsUrl = buildSingleStopMapsUrl({
                 addressText: stop.delivery.addressText,
@@ -641,12 +664,12 @@ export function DriverRoutePage() {
                 <li
                   key={stop.id}
                   data-testid={`driver-stop-${stop.sequenceOrder}`}
-                  className="py-5 space-y-3"
+                  className="surface-card p-5 space-y-3.5"
                 >
                   {/* Cabeçalho da parada */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono-tech text-[12px] px-2 py-1 rounded-[4px] bg-[var(--fg-primary)] text-[var(--bg-canvas)]">
+                      <span className="font-mono-tech text-[12px] px-2 py-1 rounded-[4px] bg-[var(--fg-primary)] text-[var(--bg-canvas)] tabular-nums">
                         #{String(stop.sequenceOrder).padStart(2, '0')}
                       </span>
                       <StatusBadge status={stop.status} />
@@ -658,7 +681,7 @@ export function DriverRoutePage() {
                     </div>
 
                     {stop.executedAt && (
-                      <span className="font-mono-tech text-[12px] text-[var(--fg-muted)] shrink-0">
+                      <span className="font-mono-tech text-[12px] text-[var(--fg-muted)] shrink-0 tabular-nums">
                         {formatTimeBR(stop.executedAt)}
                       </span>
                     )}
@@ -686,7 +709,7 @@ export function DriverRoutePage() {
                     )}
 
                     {stop.delivery.notes && (
-                      <div className="p-2.5 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border-rule)] text-sm">
+                      <div className="surface-inset p-3 text-sm">
                         <span className="font-mono-tech text-[11px] text-[var(--fg-muted)] block mb-0.5">
                           OBSERVAÇÃO DO PEDIDO
                         </span>
@@ -697,7 +720,7 @@ export function DriverRoutePage() {
 
                   {/* Detalhes do desfecho registrado */}
                   {isStopCompleted && (
-                    <div className="p-3 rounded-[4px] bg-[var(--bg-surface)] border border-[#2f7d4c] text-sm space-y-1">
+                    <div className="p-3 rounded-[6px] bg-[#2f7d4c]/12 text-sm space-y-1">
                       <p className="font-mono-tech text-[11px] text-[#2f7d4c]">
                         ENTREGUE ÀS {formatTimeBR(stop.executedAt)}
                       </p>
@@ -715,8 +738,8 @@ export function DriverRoutePage() {
                   )}
 
                   {isStopFailed && (
-                    <div className="p-3 rounded-[4px] bg-[var(--bg-surface)] border border-[#ff0000] text-sm space-y-1">
-                      <p className="font-mono-tech text-[11px] text-[#ff0000]">
+                    <div className="p-3 rounded-[6px] bg-[#ff0000]/10 text-sm space-y-1">
+                      <p className="font-mono-tech text-[11px] text-[#d32f2f]">
                         OCORRÊNCIA ÀS {formatTimeBR(stop.executedAt)} •{' '}
                         {formatFailureReason(stop.failureReason)}
                       </p>
@@ -726,14 +749,14 @@ export function DriverRoutePage() {
                     </div>
                   )}
 
-                  {/* Utilitários de navegação da parada */}
+                  {/* Utilitários de navegação da parada (alvos táteis 50px — RNF-005) */}
                   {!isCompleted && (
                     <div className="flex flex-wrap gap-2">
                       <a
                         href={singleMapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-mono-tech h-[42px] px-3.5 text-[12px] rounded-[4px] border border-[var(--border-rule)] bg-[var(--bg-surface)] text-[var(--fg-primary)] inline-flex items-center justify-center gap-2 hover:bg-[var(--border-faint)] flex-1 min-w-[140px]"
+                        className="font-mono-tech h-[50px] px-3.5 text-[12px] rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-primary)] inline-flex items-center justify-center gap-2 hover:opacity-85 transition-opacity flex-1 min-w-[140px]"
                       >
                         <Navigation className="w-4 h-4 shrink-0" />
                         NAVEGAR
@@ -742,7 +765,7 @@ export function DriverRoutePage() {
                       <button
                         type="button"
                         onClick={() => void handleCopyAddress(stop)}
-                        className="font-mono-tech h-[42px] px-3.5 text-[12px] rounded-[4px] border border-[var(--border-rule)] bg-transparent text-[var(--fg-primary)] inline-flex items-center justify-center gap-2 hover:bg-[var(--border-faint)] cursor-pointer"
+                        className="font-mono-tech h-[50px] px-3.5 text-[12px] rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-primary)] inline-flex items-center justify-center gap-2 hover:opacity-85 transition-opacity cursor-pointer"
                       >
                         <Copy className="w-4 h-4 shrink-0" />
                         {isCopied ? 'COPIADO' : 'COPIAR'}

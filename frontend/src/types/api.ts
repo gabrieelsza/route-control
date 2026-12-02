@@ -527,3 +527,155 @@ export interface ApiErrorPayload {
     details?: Array<{ field?: string; message?: string; rowNumber?: number; errors?: string[] }>;
   };
 }
+
+export interface DashboardStopItem {
+  id: string;
+  sequenceOrder: number;
+  status: RouteStopStatus;
+  executedAt: string | null;
+  receiverName: string | null;
+  failureReason: FailureReasonCode | string | null;
+  executionNotes: string | null;
+  completedByDriverId: string | null;
+  completedByDriverName: string | null;
+  delivery: {
+    id: string;
+    recipientName: string;
+    recipientPhone: string | null;
+    addressText: string;
+    orderCode: string | null;
+    notes: string | null;
+    status: DeliveryStatus;
+    canBeScheduled: boolean;
+  };
+}
+
+export interface DashboardStopCounts {
+  total: number;
+  completed: number;
+  failed: number;
+  pending: number;
+  completionRate: number;
+}
+
+export interface DashboardDriverRouteRef {
+  id: string;
+  title: string;
+  status: RouteStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+  counts: DashboardStopCounts;
+}
+
+export interface DashboardDriverSummary {
+  driverId: string;
+  driverName: string;
+  vehicleInfo: string | null;
+  driverActive: boolean;
+  routesCount: number;
+  activeRoutesCount: number;
+  total: number;
+  completed: number;
+  pending: number;
+  failed: number;
+  completionRate: number;
+  routes: DashboardDriverRouteRef[];
+}
+
+export interface DashboardActiveRoute {
+  id: string;
+  title: string;
+  routeDate: string;
+  status: RouteStatus;
+  originAddress: string;
+  returnToBase: boolean;
+  estimatedDistanceMeters: number | null;
+  estimatedDurationSeconds: number | null;
+  publishedAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  driver: RouteDriverInfo;
+  counts: DashboardStopCounts;
+  stops: DashboardStopItem[];
+}
+
+export interface DashboardTodayResponse {
+  date: string;
+  totals: {
+    routesCount: number;
+    publishedRoutesCount: number;
+    inProgressRoutesCount: number;
+    completedRoutesCount: number;
+    draftRoutesCount: number;
+    totalDeliveries: number;
+    completed: number;
+    pending: number;
+    failed: number;
+    completionRate: number;
+  };
+  byDriver: DashboardDriverSummary[];
+  activeRoutes: DashboardActiveRoute[];
+}
+
+export interface HistoryDriverOption {
+  id: string;
+  name: string;
+  vehicleInfo: string | null;
+  active: boolean;
+}
+
+export interface HistoryRouteListItem {
+  id: string;
+  title: string;
+  routeDate: string;
+  status: RouteStatus;
+  originAddress: string;
+  returnToBase: boolean;
+  estimatedDistanceMeters: number | null;
+  estimatedDurationSeconds: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  driver: RouteDriverInfo;
+  counts: DashboardStopCounts;
+  reschedulableFailedCount: number;
+}
+
+export interface HistoryRoutesResponse {
+  items: HistoryRouteListItem[];
+  drivers: HistoryDriverOption[];
+}
+
+export interface HistoryStatusLogItem {
+  id: string;
+  deliveryId: string;
+  recipientName: string;
+  orderCode: string | null;
+  changedByUserId: string;
+  changedByName: string;
+  changedByRole: UserRole | string;
+  previousStatus: string;
+  newStatus: string;
+  reason: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface HistoryRouteDetailResponse {
+  route: {
+    id: string;
+    title: string;
+    routeDate: string;
+    status: RouteStatus;
+    originAddress: string;
+    returnToBase: boolean;
+    estimatedDistanceMeters: number | null;
+    estimatedDurationSeconds: number | null;
+    publishedAt: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    driver: RouteDriverInfo;
+    counts: DashboardStopCounts;
+  };
+  stops: DashboardStopItem[];
+  logs: HistoryStatusLogItem[];
+}
