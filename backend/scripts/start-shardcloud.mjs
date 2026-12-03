@@ -46,11 +46,15 @@ if (!hasBin('prisma') || !hasBin('tsc')) {
 runSync(npmCmd, ['run', 'build:prod'], 'Gerando Prisma Client (PostgreSQL) e compilando TypeScript');
 runSync(npmCmd, ['run', 'prisma:migrate:pg'], 'Aplicando migrações pendentes no PostgreSQL');
 
-console.log('[shardcloud] Iniciando API ControleRotas...');
+const port = process.env.PORT || '80';
+console.log(`[shardcloud] Iniciando API ControleRotas na porta ${port}...`);
 const server = spawn(process.execPath, ['dist/server.js'], {
   cwd,
   stdio: 'inherit',
-  env: process.env,
+  env: {
+    ...process.env,
+    PORT: port,
+  },
 });
 
 const forwardSignal = (signal) => {
