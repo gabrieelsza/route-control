@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://route-control-9uvi.onrender.com/api/:path*"
+      "destination": "https://controle-rotas-api.shardweb.app/api/:path*"
     },
     {
       "source": "/(.*)",
