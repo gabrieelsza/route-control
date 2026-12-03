@@ -18,7 +18,8 @@ AGENTS.md
 CLAUDE.md
 GEMINI.md
 
-# Sistema
+# Sistema e pacotes temporários
 .DS_Store
 Thumbs.db
 *.log
+*.zip

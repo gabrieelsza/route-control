@@ -9,6 +9,8 @@
     "build:prod": "prisma generate --schema=prisma-pg/schema.prisma && tsc",
     "start": "node dist/server.js",
     "start:prod": "prisma migrate deploy --schema=prisma-pg/schema.prisma && node dist/server.js",
+    "start:shardcloud": "node scripts/start-shardcloud.mjs",
+    "pack:shardcloud": "node scripts/pack-shardcloud.mjs",
     "typecheck": "tsc --noEmit",
     "pretest": "prisma generate",
     "test": "vitest run",

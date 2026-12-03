@@ -99,18 +99,27 @@ npm run build       # Build de produção Vite (sem sourcemaps, chunks hasheados
 
 ---
 
-## Variáveis de Ambiente e Migração para Produção
+## Variáveis de Ambiente e Deploy em Produção (ShardCloud Pro + Vercel + Neon)
 
-- **Backend (`backend/.env.example`):**
-  - `DATABASE_URL`: `file:./dev.db` localmente; para PostgreSQL em produção, altere `provider = "postgresql"` em `backend/prisma/schema.prisma`, aponte `DATABASE_URL` para a instância Postgres e execute `npx prisma migrate deploy`.
-  - `JWT_SECRET`: segredo aleatório com no mínimo 32 caracteres.
-  - `FRONTEND_URL`: origem permitida no CORS e SSE (ex.: `https://app.suaempresa.com.br`).
-  - `GEOCODING_PROVIDER`: `osm` (padrão gratuito), `google` (requer `GOOGLE_MAPS_API_KEY`) ou `mock`.
-  - `ROUTING_PROVIDER`: `osrm` (padrão gratuito), `ors` (requer `ORS_API_KEY`), `google` (requer `GOOGLE_MAPS_API_KEY`) ou `local` (heurística 2-opt offline).
-  - `TRACKING_INACTIVITY_THRESHOLD_MINUTES`: tempo em minutos sem atualização GPS ou de parada para disparar alerta de inatividade em rotas ativas (padrão `5`).
-- **Frontend (`frontend/.env.example`):**
-  - `VITE_API_URL`: URL base da API (ex.: `http://localhost:3333/api`).
-  - `VITE_WS_URL` *(opcional)*: sobrescreve a URL WebSocket derivada automaticamente de `VITE_API_URL` (`ws(s)://<host>/api/ws/tracking`).
+- **Backend na ShardCloud Pro (`backend/` — Always-On 24/7, sem cold start):**
+  - Edite `SUBDOMAIN` em `backend/.shardcloud` com o subdomínio desejado (`https://<subdominio>.shardweb.app`).
+  - Gere o pacote ZIP pronto para upload na ShardCloud (sem `node_modules`, `dist`, `.env` ou SQLite):
+    ```bash
+    cd backend
+    npm run pack:shardcloud
+    ```
+  - No painel da ShardCloud, configure as variáveis de ambiente obrigatórias:
+    - `NODE_ENV=production`
+    - `DATABASE_URL` (PostgreSQL Neon pooler com `?sslmode=require&pgbouncer=true`)
+    - `DIRECT_URL` (PostgreSQL Neon direto sem `-pooler`, com `?sslmode=require`)
+    - `JWT_SECRET` (segredo aleatório com no mínimo 32 caracteres)
+    - `FRONTEND_URL` (URL do frontend na Vercel, ex.: `https://seu-app.vercel.app`)
+    - `COOKIE_SAME_SITE=lax` (quando usando o rewrite `/api/*` da Vercel na mesma origem) ou `none` (se chamar a API cross-domain)
+    - `GEOCODING_PROVIDER=osm`, `ROUTING_PROVIDER=osrm`, `TRACKING_INACTIVITY_THRESHOLD_MINUTES=5`
+  - O comando `CUSTOM_COMMAND=npm run start:shardcloud` gera o Prisma Client Linux (`prisma-pg/schema.prisma`), compila o TypeScript, aplica migrações pendentes (`prisma migrate deploy`) e sobe o Fastify na porta `PORT` (`80`) injetada pela ShardCloud.
+- **Frontend na Vercel (`frontend/`):**
+  - Atualize o destino de `/api/:path*` em `frontend/vercel.json` para `https://<subdominio>.shardweb.app/api/:path*`.
+  - Configure `VITE_API_URL=/api` (aproveitando o rewrite same-origin) e `VITE_WS_URL=wss://<subdominio>.shardweb.app/api/ws/tracking` (WebSocket direto com autenticação por `wsTicket`).
 
 ---
 

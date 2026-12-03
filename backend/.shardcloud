@@ -1,0 +1,7 @@
+DISPLAY_NAME=ControleRotas API
+DESCRIPTION=Backend Fastify + Prisma + SSE + WebSocket da Plataforma de Gestao de Rotas
+LANGUAGE=node
+VERSION=recommended
+MEMORY=1024
+SUBDOMAIN=controle-rotas-api
+CUSTOM_COMMAND=npm run start:shardcloud
