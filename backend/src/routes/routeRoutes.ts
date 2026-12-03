@@ -25,6 +25,11 @@ export async function routeRoutes(app: FastifyInstance): Promise<void> {
     { preHandler },
     routeController.updateRouteNotes
   );
+  app.patch<{ Params: { id: string } }>(
+    '/api/routes/:id/standard',
+    { preHandler },
+    routeController.updateRouteStandard
+  );
 
   app.post<{ Params: { id: string } }>(
     '/api/routes/:id/stops',

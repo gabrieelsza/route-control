@@ -17,6 +17,7 @@ export interface ListRoutesParams {
   status?: RouteStatus;
   driverId?: string;
   search?: string;
+  standardOnly?: boolean;
 }
 
 export const routeService = {
@@ -26,6 +27,7 @@ export const routeService = {
     if (params?.status) searchParams.set('status', params.status);
     if (params?.driverId) searchParams.set('driverId', params.driverId);
     if (params?.search?.trim()) searchParams.set('search', params.search.trim());
+    if (params?.standardOnly) searchParams.set('standardOnly', 'true');
     const qs = searchParams.toString();
     return apiRequest<RoutesListResponse>(`/routes${qs ? `?${qs}` : ''}`);
   },
@@ -56,6 +58,13 @@ export const routeService = {
     return apiRequest<RouteDetailResponse>(`/routes/${id}/notes`, {
       method: 'PATCH',
       body: JSON.stringify({ notes }),
+    });
+  },
+
+  updateRouteStandard(id: string, isStandard: boolean) {
+    return apiRequest<RouteDetailResponse>(`/routes/${id}/standard`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isStandard }),
     });
   },
 

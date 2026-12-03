@@ -42,6 +42,7 @@ export const routeRepository = {
       ...(query.date ? { routeDate: query.date } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.driverId ? { driverId: query.driverId } : {}),
+      ...(query.standardOnly ? { isStandard: true } : {}),
     };
 
     const items = await prisma.route.findMany({

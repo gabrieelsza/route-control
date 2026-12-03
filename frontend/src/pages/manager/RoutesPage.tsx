@@ -1,5 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Calendar, Plus, Route as RouteIcon, Search, Sparkles, User } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  Calendar,
+  Copy,
+  Plus,
+  Route as RouteIcon,
+  Search,
+  Sparkles,
+  Star,
+  User,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
@@ -25,7 +35,9 @@ const STATUS_TABS: Array<{ value: '' | RouteStatus; label: string }> = [
 
 export function RoutesPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<'' | RouteStatus>('');
+  const [standardOnly, setStandardOnly] = useState(false);
   const [driverFilter, setDriverFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -36,14 +48,24 @@ export function RoutesPage() {
   });
 
   const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
-    queryKey: ['routes', { statusFilter, driverFilter, dateFilter, search }],
+    queryKey: ['routes', { statusFilter, standardOnly, driverFilter, dateFilter, search }],
     queryFn: () =>
       routeService.listRoutes({
         status: statusFilter || undefined,
+        standardOnly: standardOnly || undefined,
         driverId: driverFilter || undefined,
         date: dateFilter || undefined,
         search: search.trim() || undefined,
       }),
+  });
+
+  const toggleStandardMutation = useMutation({
+    mutationFn: ({ id, isStandard }: { id: string; isStandard: boolean }) =>
+      routeService.updateRouteStandard(id, isStandard),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['routes'] });
+      queryClient.invalidateQueries({ queryKey: ['history'] });
+    },
   });
 
   const routes = data?.items ?? [];
@@ -66,7 +88,7 @@ export function RoutesPage() {
       <div className="space-y-6">
         {/* Filtros em superfície elevada */}
         <section className="surface-panel p-4 space-y-3.5">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {STATUS_TABS.map((tab) => {
               const active = statusFilter === tab.value;
               return (
@@ -84,6 +106,19 @@ export function RoutesPage() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setStandardOnly((prev) => !prev)}
+              aria-pressed={standardOnly}
+              className={`font-mono-tech h-[34px] px-3.5 rounded-[4px] text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                standardOnly
+                  ? 'bg-[#c98a1a]/24 text-[#e0a236] font-semibold ring-1 ring-[#c98a1a]/50'
+                  : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-surface-elevated)]'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${standardOnly ? 'fill-current' : ''}`} />
+              ROTAS PADRÃO
+            </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -124,13 +159,14 @@ export function RoutesPage() {
                 aria-label="Filtrar por data da rota"
                 className="w-full h-[40px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
               />
-              {(statusFilter || driverFilter || dateFilter || search) && (
+              {(statusFilter || standardOnly || driverFilter || dateFilter || search) && (
                 <Button
                   variant="outline"
                   size="compact"
                   className="h-[40px] px-3 shrink-0"
                   onClick={() => {
                     setStatusFilter('');
+                    setStandardOnly(false);
                     setDriverFilter('');
                     setDateFilter('');
                     setSearch('');
@@ -186,6 +222,12 @@ export function RoutesPage() {
                       {route.title}
                     </Link>
                     <StatusBadge status={route.status} />
+                    {route.isStandard && (
+                      <span className="font-mono-tech text-[10px] inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#c98a1a]/16 text-[#e0a236]">
+                        <Star className="w-2.5 h-2.5 fill-current" />
+                        ROTA PADRÃO
+                      </span>
+                    )}
                     {(route.status === 'PUBLISHED' || route.status === 'IN_PROGRESS') &&
                       !route.driver.active && (
                         <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[#c98a1a]/14 text-[#e0a236]">
@@ -232,7 +274,38 @@ export function RoutesPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="compact"
+                    disabled={toggleStandardMutation.isPending}
+                    title={
+                      route.isStandard
+                        ? 'Remover da lista de Rotas Padrão'
+                        : 'Marcar como Rota Padrão para reutilização'
+                    }
+                    onClick={() =>
+                      toggleStandardMutation.mutate({
+                        id: route.id,
+                        isStandard: !route.isStandard,
+                      })
+                    }
+                  >
+                    <Star
+                      className={`w-3.5 h-3.5 ${
+                        route.isStandard ? 'text-[#e0a236] fill-current' : ''
+                      }`}
+                    />
+                    {route.isStandard ? 'Padrão' : 'Tornar Padrão'}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="compact"
+                    onClick={() => navigate(`/app/rotas/nova?reuseRoute=${route.id}`)}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Reutilizar
+                  </Button>
                   <Button
                     variant={route.status === 'DRAFT' ? 'primary' : 'outline'}
                     size="compact"

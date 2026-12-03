@@ -8,6 +8,7 @@ import {
   reorderRouteStopsSchema,
   updateRouteNotesSchema,
   updateRouteSchema,
+  updateRouteStandardSchema,
 } from '../schemas/routeSchema.js';
 import { routeService } from '../services/routeService.js';
 import { trackingService } from '../services/trackingService.js';
@@ -58,6 +59,19 @@ export const routeController = {
   ) {
     const input = updateRouteNotesSchema.parse(request.body);
     const result = await routeService.updateRouteNotes(
+      request.auth!.tenantId!,
+      request.params.id,
+      input
+    );
+    return reply.status(200).send(result);
+  },
+
+  async updateRouteStandard(
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) {
+    const input = updateRouteStandardSchema.parse(request.body);
+    const result = await routeService.updateRouteStandard(
       request.auth!.tenantId!,
       request.params.id,
       input

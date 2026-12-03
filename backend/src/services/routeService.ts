@@ -13,6 +13,7 @@ import type {
   ReorderRouteStopsInput,
   UpdateRouteInput,
   UpdateRouteNotesInput,
+  UpdateRouteStandardInput,
 } from '../schemas/routeSchema.js';
 import { AppError } from '../utils/errors.js';
 import { assertRouteTransition } from '../utils/stateMachine.js';
@@ -21,6 +22,12 @@ import { computeTrackingSignal, extractLatestStopExecutedAt } from './trackingSe
 import { trackingWsHub } from './trackingWsHub.js';
 
 const MAX_STOPS_PER_ROUTE = 50; // TRD §6
+
+function formatRouteDateBR(routeDate: string): string {
+  const parts = routeDate.split('-');
+  if (parts.length !== 3) return routeDate;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
 
 function computeStopCounts(stops: Array<{ status: string }>) {
   let completed = 0;
@@ -50,6 +57,7 @@ function serializeRouteMeta(route: {
   originLat: number | null;
   originLng: number | null;
   returnToBase: boolean;
+  isStandard: boolean;
   notes: string | null;
   trackingConsentStatus: string;
   trackingConsentUpdatedAt: Date | null;
@@ -103,6 +111,7 @@ function serializeRouteMeta(route: {
     originLat: route.originLat,
     originLng: route.originLng,
     returnToBase: route.returnToBase,
+    isStandard: route.isStandard,
     notes: route.notes,
     trackingConsentStatus: route.trackingConsentStatus,
     tracking: {
@@ -277,8 +286,9 @@ export const routeService = {
 
   /**
    * RF-008 / RN-006 / RN-007 / RN-009 / RN-010:
-   * Cria rota em DRAFT, herdando endereço padrão da empresa (ou sobrescrevendo),
-   * returnToBase=false por padrão e garantindo alocação única das entregas em transação.
+   * Cria rota em DRAFT, com título opcional (automático se omitido), herança do endereço padrão
+   * da empresa ou da rota reutilizada, suporte a Rota Padrão (isStandard) e clonagem segura de
+   * paradas ao reutilizar uma rota existente (preservando integralmente o histórico original).
    */
   async createRoute(tenantId: string, userId: string, input: CreateRouteInput) {
     await resolveActiveDriver(tenantId, input.driverId);
@@ -288,8 +298,33 @@ export const routeService = {
       throw new AppError(404, 'TENANT_NOT_FOUND', 'Empresa não encontrada.');
     }
 
-    // RN-007: herda endereço padrão da empresa se não informado
-    let originAddress = input.originAddress?.trim() || tenant.defaultOriginAddress?.trim() || '';
+    let sourceRoute: RouteDetailRecord | null = null;
+    if (input.sourceRouteId) {
+      sourceRoute = await routeRepository.findDetailById(tenantId, input.sourceRouteId);
+      if (!sourceRoute) {
+        throw new AppError(
+          404,
+          'SOURCE_ROUTE_NOT_FOUND',
+          'Rota selecionada para reutilização não foi encontrada nesta empresa.'
+        );
+      }
+    }
+
+    const clonedStops = sourceRoute
+      ? input.sourceStopIds !== undefined
+        ? sourceRoute.stops.filter((stop) => input.sourceStopIds!.includes(stop.id))
+        : sourceRoute.stops
+      : [];
+
+    const resolvedTitle =
+      input.title ?? sourceRoute?.title ?? `Rota ${formatRouteDateBR(input.routeDate)}`;
+
+    // RN-007: herda endereço da rota reutilizada ou padrão da empresa se não informado
+    const originAddress =
+      input.originAddress?.trim() ||
+      sourceRoute?.originAddress?.trim() ||
+      tenant.defaultOriginAddress?.trim() ||
+      '';
     let originLat: number | null = null;
     let originLng: number | null = null;
 
@@ -301,11 +336,21 @@ export const routeService = {
       );
     }
 
-    const usingTenantDefault =
-      !input.originAddress ||
-      input.originAddress.trim() === (tenant.defaultOriginAddress?.trim() ?? '');
+    const usingSourceOrigin =
+      Boolean(sourceRoute) &&
+      originAddress === (sourceRoute?.originAddress?.trim() ?? '') &&
+      sourceRoute!.originLat !== null &&
+      sourceRoute!.originLng !== null;
 
-    if (usingTenantDefault && tenant.defaultOriginLat !== null && tenant.defaultOriginLng !== null) {
+    const usingTenantDefault =
+      originAddress === (tenant.defaultOriginAddress?.trim() ?? '') &&
+      tenant.defaultOriginLat !== null &&
+      tenant.defaultOriginLng !== null;
+
+    if (usingSourceOrigin) {
+      originLat = sourceRoute!.originLat;
+      originLng = sourceRoute!.originLng;
+    } else if (usingTenantDefault) {
       originLat = tenant.defaultOriginLat;
       originLng = tenant.defaultOriginLng;
     } else {
@@ -316,7 +361,10 @@ export const routeService = {
       }
     }
 
-    if (input.deliveryIds.length > MAX_STOPS_PER_ROUTE) {
+    const resolvedReturnToBase = input.returnToBase ?? sourceRoute?.returnToBase ?? false;
+    const resolvedNotes = input.notes !== undefined ? input.notes : (sourceRoute?.notes ?? null);
+
+    if (clonedStops.length + input.deliveryIds.length > MAX_STOPS_PER_ROUTE) {
       throw new AppError(
         400,
         'MAX_STOPS_EXCEEDED',
@@ -325,7 +373,7 @@ export const routeService = {
     }
 
     const createdRouteId = await prisma.$transaction(async (tx) => {
-      // RN-006: valida todas as entregas dentro da transação
+      // RN-006: valida todas as entregas avulsas selecionadas dentro da transação
       if (input.deliveryIds.length > 0) {
         const deliveries = await tx.delivery.findMany({
           where: {
@@ -367,16 +415,51 @@ export const routeService = {
         data: {
           tenantId,
           driverId: input.driverId,
-          title: input.title,
+          title: resolvedTitle,
           routeDate: input.routeDate,
           status: 'DRAFT',
           originAddress,
           originLat,
           originLng,
-          returnToBase: input.returnToBase ?? false,
-          notes: input.notes ?? null,
+          returnToBase: resolvedReturnToBase,
+          isStandard: input.isStandard ?? false,
+          notes: resolvedNotes,
         },
       });
+
+      let nextSequenceOrder = 1;
+
+      // Clona paradas da rota reutilizada como novas entregas PENDING, preservando o histórico original
+      for (const sourceStop of clonedStops) {
+        const src = sourceStop.delivery;
+        const clonedDelivery = await tx.delivery.create({
+          data: {
+            tenantId,
+            recipientName: src.recipientName,
+            recipientPhone: src.recipientPhone,
+            addressText: src.addressText,
+            addressNormalized: src.addressNormalized,
+            lat: src.lat,
+            lng: src.lng,
+            orderCode: src.orderCode,
+            isStandard: src.isStandard,
+            productNotes: src.productNotes,
+            notes: src.notes,
+            status: 'PENDING',
+            currentRouteId: route.id,
+          },
+        });
+
+        await tx.routeStop.create({
+          data: {
+            tenantId,
+            routeId: route.id,
+            deliveryId: clonedDelivery.id,
+            sequenceOrder: nextSequenceOrder++,
+            status: 'PENDING',
+          },
+        });
+      }
 
       for (let i = 0; i < input.deliveryIds.length; i++) {
         const deliveryId = input.deliveryIds[i];
@@ -390,7 +473,7 @@ export const routeService = {
             tenantId,
             routeId: route.id,
             deliveryId,
-            sequenceOrder: i + 1,
+            sequenceOrder: nextSequenceOrder++,
             status: 'PENDING',
           },
         });
@@ -474,6 +557,7 @@ export const routeService = {
         ...(originLat !== undefined ? { originLat } : {}),
         ...(originLng !== undefined ? { originLng } : {}),
         ...(input.returnToBase !== undefined ? { returnToBase: input.returnToBase } : {}),
+        ...(input.isStandard !== undefined ? { isStandard: input.isStandard } : {}),
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
       },
     });
@@ -528,6 +612,34 @@ export const routeService = {
         timestamp: new Date().toISOString(),
       });
     }
+
+    const updated = await routeRepository.findDetailById(tenantId, routeId);
+    if (!updated) {
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada.');
+    }
+
+    return serializeRouteDetail(updated);
+  },
+
+  /**
+   * Marca ou desmarca qualquer rota da empresa como Rota Padrão reutilizável.
+   */
+  async updateRouteStandard(
+    tenantId: string,
+    routeId: string,
+    input: UpdateRouteStandardInput
+  ) {
+    const existing = await routeRepository.findDetailById(tenantId, routeId);
+    if (!existing) {
+      throw new AppError(404, 'ROUTE_NOT_FOUND', 'Rota não encontrada nesta empresa.');
+    }
+
+    await prisma.route.update({
+      where: { id: routeId },
+      data: {
+        isStandard: input.isStandard,
+      },
+    });
 
     const updated = await routeRepository.findDetailById(tenantId, routeId);
     if (!updated) {

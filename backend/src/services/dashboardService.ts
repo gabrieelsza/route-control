@@ -218,6 +218,7 @@ export const dashboardService = {
         status: route.status,
         originAddress: route.originAddress,
         returnToBase: route.returnToBase,
+        isStandard: route.isStandard,
         notes: route.notes,
         tracking: {
           consentStatus: route.trackingConsentStatus,
@@ -424,6 +425,7 @@ export const dashboardService = {
           status: route.status,
           originAddress: route.originAddress,
           returnToBase: route.returnToBase,
+          isStandard: route.isStandard,
           notes: route.notes,
           estimatedDistanceMeters: route.estimatedDistanceMeters,
           estimatedDurationSeconds: route.estimatedDurationSeconds,
@@ -531,6 +533,7 @@ export const dashboardService = {
         status: route.status,
         originAddress: route.originAddress,
         returnToBase: route.returnToBase,
+        isStandard: route.isStandard,
         notes: route.notes,
         estimatedDistanceMeters: route.estimatedDistanceMeters,
         estimatedDurationSeconds: route.estimatedDurationSeconds,

@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Clock, Eye, FilterX, History, RotateCcw } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Clock, Copy, Eye, FilterX, History, RotateCcw, Star } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/ErrorDisplay';
@@ -11,6 +11,7 @@ import { MonoLabel } from '../../components/ui/MonoLabel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { companyService } from '../../services/companyService';
 import { dashboardService } from '../../services/dashboardService';
+import { routeService } from '../../services/routeService';
 import {
   formatDateBR,
   formatDistance,
@@ -21,10 +22,21 @@ import {
 import { MANAGER_NAV_ITEMS } from './managerNav';
 
 export function HistoryPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [driverId, setDriverId] = useState('');
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+
+  const toggleStandardMutation = useMutation({
+    mutationFn: ({ id, isStandard }: { id: string; isStandard: boolean }) =>
+      routeService.updateRouteStandard(id, isStandard),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['history'] });
+      queryClient.invalidateQueries({ queryKey: ['routes'] });
+    },
+  });
 
   const companyQuery = useQuery({
     queryKey: ['company', 'summary'],
@@ -192,7 +204,15 @@ export function HistoryPage() {
                     <p className="font-mono-tech text-[11px] text-[var(--fg-muted)]">
                       {formatDateBR(route.routeDate)}
                     </p>
-                    <p className="font-bold text-sm mt-0.5">{route.title}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                      <p className="font-bold text-sm">{route.title}</p>
+                      {route.isStandard && (
+                        <span className="font-mono-tech text-[10px] inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[#c98a1a]/16 text-[#e0a236]">
+                          <Star className="w-2.5 h-2.5 fill-current" />
+                          PADRÃO
+                        </span>
+                      )}
+                    </div>
                     {route.reschedulableFailedCount > 0 && (
                       <span className="mt-1.5 inline-flex items-center gap-1 font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[#ff0000]/12 text-[#ff3b30]">
                         <AlertTriangle className="w-3 h-3" />
@@ -234,14 +254,46 @@ export function HistoryPage() {
                   </td>
 
                   <td className="py-4 px-3.5 text-right rounded-r-[6px]">
-                    <Button
-                      variant="outline"
-                      size="compact"
-                      onClick={() => setSelectedRouteId(route.id)}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      Detalhes
-                    </Button>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="compact"
+                        disabled={toggleStandardMutation.isPending}
+                        title={
+                          route.isStandard
+                            ? 'Remover da lista de Rotas Padrão'
+                            : 'Tornar Rota Padrão para reutilização'
+                        }
+                        onClick={() =>
+                          toggleStandardMutation.mutate({
+                            id: route.id,
+                            isStandard: !route.isStandard,
+                          })
+                        }
+                      >
+                        <Star
+                          className={`w-3.5 h-3.5 ${
+                            route.isStandard ? 'text-[#e0a236] fill-current' : ''
+                          }`}
+                        />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="compact"
+                        onClick={() => navigate(`/app/rotas/nova?reuseRoute=${route.id}`)}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Reutilizar
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="compact"
+                        onClick={() => setSelectedRouteId(route.id)}
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Detalhes
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -423,7 +475,37 @@ export function HistoryPage() {
               </div>
             )}
 
-            <div className="flex justify-end pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="compact"
+                  disabled={toggleStandardMutation.isPending}
+                  onClick={() =>
+                    toggleStandardMutation.mutate({
+                      id: detail.route.id,
+                      isStandard: !detail.route.isStandard,
+                    })
+                  }
+                >
+                  <Star
+                    className={`w-3.5 h-3.5 ${
+                      detail.route.isStandard ? 'text-[#e0a236] fill-current' : ''
+                    }`}
+                  />
+                  {detail.route.isStandard ? 'Remover Padrão' : 'Tornar Rota Padrão'}
+                </Button>
+                <Button
+                  size="compact"
+                  onClick={() => {
+                    setSelectedRouteId(null);
+                    navigate(`/app/rotas/nova?reuseRoute=${detail.route.id}`);
+                  }}
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Reutilizar Rota
+                </Button>
+              </div>
               <Button variant="outline" size="compact" onClick={() => setSelectedRouteId(null)}>
                 Fechar
               </Button>

@@ -521,6 +521,7 @@ export interface RouteSummaryItem {
   originLat: number | null;
   originLng: number | null;
   returnToBase: boolean;
+  isStandard?: boolean;
   notes?: string | null;
   trackingConsentStatus?: TrackingConsentStatus | string;
   tracking?: RouteTrackingSummary;
@@ -619,12 +620,15 @@ export interface RoutesListResponse {
 }
 
 export interface CreateRoutePayload {
-  title: string;
+  title?: string;
   routeDate: string;
   driverId: string;
   deliveryIds: string[];
+  sourceRouteId?: string;
+  sourceStopIds?: string[];
   originAddress?: string;
   returnToBase?: boolean;
+  isStandard?: boolean;
   notes?: string | null;
 }
 
@@ -634,6 +638,7 @@ export interface UpdateRoutePayload {
   driverId?: string;
   originAddress?: string;
   returnToBase?: boolean;
+  isStandard?: boolean;
   notes?: string | null;
 }
 
@@ -709,6 +714,7 @@ export interface DashboardActiveRoute {
   status: RouteStatus;
   originAddress: string;
   returnToBase: boolean;
+  isStandard?: boolean;
   notes?: string | null;
   trackingConsentStatus?: TrackingConsentStatus | string;
   tracking?: RouteTrackingSummary;
@@ -755,6 +761,7 @@ export interface HistoryRouteListItem {
   status: RouteStatus;
   originAddress: string;
   returnToBase: boolean;
+  isStandard?: boolean;
   notes?: string | null;
   trackingConsentStatus?: TrackingConsentStatus | string;
   tracking?: RouteTrackingSummary;
@@ -795,6 +802,7 @@ export interface HistoryRouteDetailResponse {
     status: RouteStatus;
     originAddress: string;
     returnToBase: boolean;
+    isStandard?: boolean;
     notes?: string | null;
     estimatedDistanceMeters: number | null;
     estimatedDurationSeconds: number | null;

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  Copy,
   Flag,
   MapPinOff,
   Plus,
@@ -11,7 +12,9 @@ import {
   Save,
   Send,
   Sparkles,
+  Star,
   UserRoundCog,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -63,18 +66,28 @@ export function RouteBuilderPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const preselectDeliveryId = searchParams.get('preselectDelivery');
+  const reuseRouteParam = searchParams.get('reuseRoute');
   const isCreateMode = !id;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  // Estado do formulário (criação e edição de metadados em rascunho / observações v1.1)
+  // Estado do formulário (criação e edição de metadados em rascunho / observações v1.1 / rota padrão v1.2)
   const [title, setTitle] = useState('');
   const [routeDate, setRouteDate] = useState(getTodayDateInput());
   const [driverId, setDriverId] = useState('');
   const [originAddress, setOriginAddress] = useState('');
   const [originInitialized, setOriginInitialized] = useState(false);
   const [returnToBase, setReturnToBase] = useState(false);
+  const [isStandardRoute, setIsStandardRoute] = useState(false);
   const [routeNotes, setRouteNotes] = useState('');
+
+  // Reutilização de Rota Padrão ou anterior no modo criação
+  const [sourceRouteId, setSourceRouteId] = useState<string | null>(reuseRouteParam || null);
+  const [appliedSourceRouteId, setAppliedSourceRouteId] = useState<string | null>(null);
+  const [selectedSourceStopIds, setSelectedSourceStopIds] = useState<string[]>([]);
+  const [reuseFilterTab, setReuseFilterTab] = useState<'standard' | 'all' | null>(null);
+  const [reuseSearch, setReuseSearch] = useState('');
+  const [inactiveDriverNotice, setInactiveDriverNotice] = useState<string | null>(null);
 
   // Seleção de entregas no modo criação (suporta pré-seleção ao reagendar FAILED do Histórico/Painel)
   const [selectedDeliveryIds, setSelectedDeliveryIds] = useState<string[]>(() =>
@@ -116,6 +129,22 @@ export function RouteBuilderPage() {
     enabled: isCreateMode || addStopModalOpen,
   });
 
+  const { data: reusableRoutesData, isLoading: loadingReusableRoutes } = useQuery({
+    queryKey: ['routes', 'reusable'],
+    queryFn: async () => (await routeService.listRoutes()) ?? { items: [] },
+    enabled: isCreateMode,
+  });
+
+  const {
+    data: sourceRouteDetail,
+    isLoading: loadingSourceRoute,
+    isError: sourceRouteError,
+  } = useQuery({
+    queryKey: ['route', 'source-preview', sourceRouteId],
+    queryFn: async () => (await routeService.getRoute(sourceRouteId!)) ?? null,
+    enabled: isCreateMode && Boolean(sourceRouteId),
+  });
+
   const {
     data: routeDetail,
     isLoading: loadingRoute,
@@ -129,13 +158,82 @@ export function RouteBuilderPage() {
     enabled: Boolean(id),
   });
 
+  const activeDrivers = driversData?.items ?? [];
+  const availableDeliveries = availableDeliveriesData?.items ?? [];
+  const reusableRoutes = reusableRoutesData?.items ?? [];
+  const standardRoutes = useMemo(
+    () => reusableRoutes.filter((r) => Boolean(r.isStandard)),
+    [reusableRoutes]
+  );
+
+  // Aba ativa na seleção de reutilização: prioriza Rotas Padrão quando existirem
+  const effectiveReuseTab: 'standard' | 'all' =
+    reuseFilterTab ?? (standardRoutes.length > 0 ? 'standard' : 'all');
+
+  const filteredReusableRoutes = useMemo(() => {
+    const base = effectiveReuseTab === 'standard' ? standardRoutes : reusableRoutes;
+    const query = reuseSearch.trim().toLowerCase();
+    if (!query) return base;
+    return base.filter((r) =>
+      `${r.title} ${r.driver.name} ${r.originAddress}`.toLowerCase().includes(query)
+    );
+  }, [effectiveReuseTab, standardRoutes, reusableRoutes, reuseSearch]);
+
   // Inicializa endereço padrão da empresa no modo criação (RN-007)
   useEffect(() => {
-    if (isCreateMode && !originInitialized && companyData) {
+    if (isCreateMode && !originInitialized && !sourceRouteId && companyData) {
       setOriginAddress(companyData.defaultOriginAddress ?? '');
       setOriginInitialized(true);
     }
-  }, [isCreateMode, originInitialized, companyData]);
+  }, [isCreateMode, originInitialized, sourceRouteId, companyData]);
+
+  // Pré-seleciona automaticamente quando houver apenas 1 motorista ativo na empresa
+  useEffect(() => {
+    if (isCreateMode && !sourceRouteId && !driverId && activeDrivers.length === 1) {
+      setDriverId(activeDrivers[0].id);
+    }
+  }, [isCreateMode, sourceRouteId, driverId, activeDrivers]);
+
+  // Ao carregar os detalhes da rota selecionada para reutilização, pré-preenche os campos acima e as paradas
+  useEffect(() => {
+    if (
+      !isCreateMode ||
+      !sourceRouteId ||
+      !sourceRouteDetail?.route ||
+      appliedSourceRouteId === sourceRouteId
+    ) {
+      return;
+    }
+
+    const src = sourceRouteDetail.route;
+    setTitle(src.title);
+    setOriginAddress(src.originAddress);
+    setOriginInitialized(true);
+    setReturnToBase(src.returnToBase);
+    setRouteNotes(src.notes ?? '');
+    setSelectedSourceStopIds(sourceRouteDetail.stops.map((stop) => stop.id));
+
+    const driverStillActive =
+      src.driver.active &&
+      (activeDrivers.length === 0 || activeDrivers.some((d) => d.id === src.driverId));
+
+    if (driverStillActive) {
+      setDriverId(src.driverId);
+      setInactiveDriverNotice(null);
+    } else if (activeDrivers.length === 1) {
+      setDriverId(activeDrivers[0].id);
+      setInactiveDriverNotice(
+        `O motorista original (${src.driver.name}) está inativo. Selecionamos automaticamente ${activeDrivers[0].name}.`
+      );
+    } else {
+      setDriverId('');
+      setInactiveDriverNotice(
+        `O motorista original (${src.driver.name}) está inativo. Selecione um motorista ativo abaixo.`
+      );
+    }
+
+    setAppliedSourceRouteId(sourceRouteId);
+  }, [isCreateMode, sourceRouteId, sourceRouteDetail, appliedSourceRouteId, activeDrivers]);
 
   // Preenche formulário ao carregar rota existente
   useEffect(() => {
@@ -145,12 +243,10 @@ export function RouteBuilderPage() {
       setDriverId(routeDetail.route.driverId);
       setOriginAddress(routeDetail.route.originAddress);
       setReturnToBase(routeDetail.route.returnToBase);
+      setIsStandardRoute(Boolean(routeDetail.route.isStandard));
       setRouteNotes(routeDetail.route.notes ?? '');
     }
   }, [isCreateMode, routeDetail]);
-
-  const activeDrivers = driversData?.items ?? [];
-  const availableDeliveries = availableDeliveriesData?.items ?? [];
 
   const filteredAvailableDeliveries = useMemo(() => {
     const query = (isCreateMode ? deliverySearch : modalDeliverySearch).trim().toLowerCase();
@@ -174,12 +270,19 @@ export function RouteBuilderPage() {
   const createMutation = useMutation({
     mutationFn: () =>
       routeService.createRoute({
-        title: title.trim(),
+        title: title.trim() || undefined,
         routeDate,
         driverId,
         deliveryIds: selectedDeliveryIds,
+        ...(sourceRouteId
+          ? {
+              sourceRouteId,
+              sourceStopIds: selectedSourceStopIds,
+            }
+          : {}),
         originAddress: originAddress.trim() || undefined,
         returnToBase,
+        isStandard: isStandardRoute,
         notes: routeNotes.trim() || null,
       }),
     onSuccess: (created) => {
@@ -202,6 +305,7 @@ export function RouteBuilderPage() {
         driverId,
         originAddress: originAddress.trim(),
         returnToBase,
+        isStandard: isStandardRoute,
         notes: routeNotes.trim() || null,
       }),
     onSuccess: (updated) => {
@@ -213,6 +317,27 @@ export function RouteBuilderPage() {
       setFeedback({
         type: 'error',
         text: extractErrorMessage(err, 'Não foi possível salvar as alterações da rota.'),
+      });
+    },
+  });
+
+  const toggleStandardMutation = useMutation({
+    mutationFn: (nextValue: boolean) => routeService.updateRouteStandard(id!, nextValue),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['route', id], updated);
+      invalidateRouteQueries();
+      queryClient.invalidateQueries({ queryKey: ['history'] });
+      setFeedback({
+        type: 'success',
+        text: updated.route.isStandard
+          ? 'Rota marcada como Rota Padrão — agora aparece em destaque para reutilização em Nova Rota.'
+          : 'Rota removida da lista de Rotas Padrão.',
+      });
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'error',
+        text: extractErrorMessage(err, 'Não foi possível atualizar o status de Rota Padrão.'),
       });
     },
   });
@@ -427,9 +552,96 @@ export function RouteBuilderPage() {
     );
   }
 
+  function toggleSourceStopSelection(stopId: string) {
+    setSelectedSourceStopIds((prev) =>
+      prev.includes(stopId) ? prev.filter((item) => item !== stopId) : [...prev, stopId]
+    );
+  }
+
+  function handleSelectSourceRoute(targetRouteId: string) {
+    setFeedback(null);
+    setInactiveDriverNotice(null);
+    if (sourceRouteId === targetRouteId) {
+      handleClearSourceRoute();
+      return;
+    }
+    setAppliedSourceRouteId(null);
+    setSelectedSourceStopIds([]);
+    setSourceRouteId(targetRouteId);
+  }
+
+  function handleClearSourceRoute() {
+    setSourceRouteId(null);
+    setAppliedSourceRouteId(null);
+    setSelectedSourceStopIds([]);
+    setInactiveDriverNotice(null);
+    setTitle('');
+    setRouteNotes('');
+    setReturnToBase(false);
+    setOriginAddress(companyData?.defaultOriginAddress ?? '');
+  }
+
+  function focusField(fieldId: string) {
+    const el = document.getElementById(fieldId);
+    if (el) {
+      el.focus();
+      el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
   function handleCreateSubmit(event: FormEvent) {
     event.preventDefault();
     setFeedback(null);
+
+    if (!routeDate) {
+      setFeedback({ type: 'error', text: 'Informe a data da rota para criar o rascunho.' });
+      focusField('route-date');
+      return;
+    }
+
+    if (!driverId) {
+      setFeedback({
+        type: 'error',
+        text: 'Selecione um motorista ativo em "Dados da Rota" antes de enviar.',
+      });
+      focusField('route-driver');
+      return;
+    }
+
+    if (title.trim().length === 1) {
+      setFeedback({
+        type: 'error',
+        text: 'O título da rota precisa ter pelo menos 2 caracteres ou ficar vazio para geração automática.',
+      });
+      focusField('route-title');
+      return;
+    }
+
+    const effectiveOrigin =
+      originAddress.trim() ||
+      sourceRouteDetail?.route.originAddress?.trim() ||
+      companyData?.defaultOriginAddress?.trim() ||
+      '';
+
+    if (effectiveOrigin.length < 5) {
+      setFeedback({
+        type: 'error',
+        text: 'Informe um ponto de saída válido (mín. 5 caracteres) ou configure o endereço padrão da empresa.',
+      });
+      focusField('route-origin');
+      return;
+    }
+
+    const totalStopsCount =
+      (sourceRouteId ? selectedSourceStopIds.length : 0) + selectedDeliveryIds.length;
+    if (totalStopsCount > 50) {
+      setFeedback({
+        type: 'error',
+        text: `Você selecionou ${totalStopsCount} paradas. Uma rota suporta no máximo 50 paradas.`,
+      });
+      return;
+    }
+
     createMutation.mutate();
   }
 
@@ -439,6 +651,11 @@ export function RouteBuilderPage() {
     updateMetaMutation.mutate();
   }
 
+  const autoGeneratedTitlePreview = `Rota ${formatDateBR(routeDate)}`;
+  const sourceStops = sourceRouteDetail?.stops ?? [];
+  const totalSelectedStopsCount =
+    (sourceRouteId ? selectedSourceStopIds.length : 0) + selectedDeliveryIds.length;
+
   // ==================== MODO CRIAÇÃO (/app/rotas/nova) ====================
   if (isCreateMode) {
     return (
@@ -446,7 +663,7 @@ export function RouteBuilderPage() {
         contextLabel="PLANEJAMENTO"
         sectionTag="NOVA ROTA (RASCUNHO)"
         title="CRIAR ROTA"
-        subtitle="Defina motorista, data, ponto de saída e selecione entregas disponíveis. A rota nasce em Rascunho invisível ao motorista até a liberação."
+        subtitle="Reutilize uma Rota Padrão/anterior para preencher tudo automaticamente ou monte uma nova selecionando entregas disponíveis. Título é opcional."
         navItems={MANAGER_NAV_ITEMS}
         actions={
           <Button variant="outline" size="compact" onClick={() => navigate('/app/rotas')}>
@@ -455,7 +672,7 @@ export function RouteBuilderPage() {
           </Button>
         }
       >
-        <form onSubmit={handleCreateSubmit} className="space-y-8">
+        <form onSubmit={handleCreateSubmit} noValidate className="space-y-8">
           {feedback && (
             <div
               role="alert"
@@ -469,18 +686,262 @@ export function RouteBuilderPage() {
             </div>
           )}
 
+          {/* Bloco 1: Reutilizar Rota Padrão ou Anterior */}
+          <section className="surface-panel p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <MonoLabel dotColor={sourceRouteId ? 'green' : undefined}>
+                  REUTILIZAR ROTA PADRÃO OU ANTERIOR (OPCIONAL)
+                </MonoLabel>
+                <p className="mt-1 text-xs text-[var(--fg-muted)]">
+                  Escolha uma rota salva para preencher automaticamente título, motorista, ponto de
+                  saída, observações e recriar as paradas preservando o histórico original.
+                </p>
+              </div>
+
+              {sourceRouteId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="compact"
+                  onClick={handleClearSourceRoute}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Limpar modelo
+                </Button>
+              )}
+            </div>
+
+            {loadingReusableRoutes ? (
+              <p className="py-3 font-mono-tech text-xs text-[var(--fg-muted)]">
+                CARREGANDO ROTAS DISPONÍVEIS PARA REUTILIZAÇÃO...
+              </p>
+            ) : reusableRoutes.length === 0 ? (
+              <div className="surface-inset p-4 text-xs text-[var(--fg-muted)]">
+                Ainda não há rotas salvas para reutilizar. Crie sua primeira rota abaixo e marque a
+                opção <strong>Salvar como Rota Padrão</strong> para reutilizá-la nos próximos dias.
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setReuseFilterTab('standard')}
+                      className={`font-mono-tech h-[34px] px-3 rounded-[4px] text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        effectiveReuseTab === 'standard'
+                          ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                          : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                      }`}
+                    >
+                      <Star className="w-3.5 h-3.5" />
+                      {`ROTAS PADRÃO (${standardRoutes.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReuseFilterTab('all')}
+                      className={`font-mono-tech h-[34px] px-3 rounded-[4px] text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        effectiveReuseTab === 'all'
+                          ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                          : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                      }`}
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      {`TODAS AS ROTAS (${reusableRoutes.length})`}
+                    </button>
+                  </div>
+
+                  {reusableRoutes.length > 3 && (
+                    <input
+                      type="text"
+                      value={reuseSearch}
+                      onChange={(e) => setReuseSearch(e.target.value)}
+                      placeholder="Buscar rota para reutilizar..."
+                      aria-label="Buscar rota para reutilizar"
+                      className="h-[36px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+                    />
+                  )}
+                </div>
+
+                {filteredReusableRoutes.length === 0 ? (
+                  <div className="surface-inset p-4 text-xs text-[var(--fg-muted)]">
+                    {effectiveReuseTab === 'standard'
+                      ? 'Nenhuma rota marcada como Padrão ainda. Clique em "Todas as Rotas" ou marque uma rota existente como padrão.'
+                      : 'Nenhuma rota encontrada para o termo buscado.'}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[240px] overflow-y-auto pr-1">
+                    {filteredReusableRoutes.map((item) => {
+                      const isSelected = sourceRouteId === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectSourceRoute(item.id)}
+                          aria-pressed={isSelected}
+                          className={`text-left p-3.5 rounded-[8px] transition-all cursor-pointer ${
+                            isSelected
+                              ? 'surface-card bg-[var(--bg-surface-elevated)] ring-1 ring-[var(--fg-primary)]/50'
+                              : 'surface-card-interactive'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-sm font-bold truncate">{item.title}</span>
+                                {item.isStandard && (
+                                  <span className="font-mono-tech text-[10px] inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[#c98a1a]/16 text-[#e0a236]">
+                                    <Star className="w-2.5 h-2.5 fill-current" />
+                                    PADRÃO
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-1 text-xs text-[var(--fg-muted)] truncate">
+                                {formatDateBR(item.routeDate)} · {item.driver.name} ·{' '}
+                                {item.counts.total} parada{item.counts.total === 1 ? '' : 's'}
+                              </p>
+                            </div>
+                            <span
+                              className={`font-mono-tech text-[10px] px-2 py-1 rounded-[4px] shrink-0 ${
+                                isSelected
+                                  ? 'bg-[#2f7d4c]/20 text-[#4caf71]'
+                                  : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]'
+                              }`}
+                            >
+                              {isSelected ? 'EM USO' : 'USAR'}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Prévia das paradas da rota reutilizada */}
+                {sourceRouteId && (
+                  <div className="surface-inset p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <MonoLabel dotColor="green">
+                          {loadingSourceRoute
+                            ? 'CARREGANDO PARADAS DA ROTA SELECIONADA...'
+                            : `PARADAS DA ROTA REUTILIZADA (${selectedSourceStopIds.length} DE ${sourceStops.length} SELECIONADA${
+                                selectedSourceStopIds.length === 1 ? '' : 'S'
+                              })`}
+                        </MonoLabel>
+                        <p className="mt-1 text-xs text-[var(--fg-muted)]">
+                          As paradas marcadas serão recriadas como novas entregas pendentes nesta
+                          rota (mantendo coordenadas e ordem), sem alterar o histórico da rota
+                          original.
+                        </p>
+                      </div>
+                      {sourceStops.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="compact"
+                          onClick={() =>
+                            setSelectedSourceStopIds(
+                              selectedSourceStopIds.length === sourceStops.length
+                                ? []
+                                : sourceStops.map((s) => s.id)
+                            )
+                          }
+                        >
+                          {selectedSourceStopIds.length === sourceStops.length
+                            ? 'Desmarcar todas'
+                            : 'Marcar todas'}
+                        </Button>
+                      )}
+                    </div>
+
+                    {sourceRouteError && (
+                      <p className="text-xs text-[#ff3b30]">
+                        Não foi possível carregar as paradas da rota selecionada.
+                      </p>
+                    )}
+
+                    {!loadingSourceRoute && !sourceRouteError && sourceStops.length === 0 && (
+                      <p className="text-xs text-[var(--fg-muted)]">
+                        A rota escolhida não possui paradas cadastradas; os dados gerais foram
+                        copiados acima e você pode selecionar entregas disponíveis abaixo.
+                      </p>
+                    )}
+
+                    {!loadingSourceRoute && sourceStops.length > 0 && (
+                      <div className="space-y-1.5 max-h-[240px] overflow-y-auto pr-1">
+                        {sourceStops.map((stop) => {
+                          const checked = selectedSourceStopIds.includes(stop.id);
+                          return (
+                            <label
+                              key={stop.id}
+                              className={`p-2.5 rounded-[6px] flex items-start gap-2.5 cursor-pointer transition-colors ${
+                                checked
+                                  ? 'bg-[var(--bg-surface-elevated)]'
+                                  : 'bg-[var(--bg-surface)]/50 opacity-70'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleSourceStopSelection(stop.id)}
+                                className="mt-0.5 w-4 h-4 accent-[#f9f4eb]"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono-tech text-[10px] text-[var(--fg-muted)] tabular-nums">
+                                    #{String(stop.sequenceOrder).padStart(2, '0')}
+                                  </span>
+                                  <span className="text-xs font-semibold">
+                                    {stop.delivery.recipientName}
+                                  </span>
+                                  {stop.delivery.isStandard && (
+                                    <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
+                                      ENTREGA PADRÃO
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-[var(--fg-muted)] truncate">
+                                  {stop.delivery.addressText}
+                                </p>
+                              </div>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
           <section className="surface-panel p-5 sm:p-6 space-y-5">
-            <MonoLabel>DADOS DA ROTA</MonoLabel>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <MonoLabel>DADOS DA ROTA</MonoLabel>
+              <span className="font-mono-tech text-[10px] text-[var(--fg-muted)]">
+                OBRIGATÓRIOS: DATA E MOTORISTA · TÍTULO OPCIONAL
+              </span>
+            </div>
+
+            {inactiveDriverNotice && (
+              <div
+                role="status"
+                className="rounded-[6px] px-3.5 py-2.5 bg-[#c98a1a]/14 text-xs text-[#e0a236]"
+              >
+                {inactiveDriverNotice}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
               <div className="md:col-span-6">
                 <Field
                   id="route-title"
-                  label="TÍTULO / TURNO DA ROTA *"
-                  placeholder="Ex.: Rota Sabin Brasília — Manhã"
+                  label="TÍTULO / TURNO DA ROTA (OPCIONAL)"
+                  placeholder={`Automático: ${autoGeneratedTitlePreview}`}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  required
+                  hint={`Se ficar vazio, será salvo automaticamente como "${autoGeneratedTitlePreview}".`}
                 />
               </div>
 
@@ -505,7 +966,10 @@ export function RouteBuilderPage() {
                 <select
                   id="route-driver"
                   value={driverId}
-                  onChange={(e) => setDriverId(e.target.value)}
+                  onChange={(e) => {
+                    setDriverId(e.target.value);
+                    setInactiveDriverNotice(null);
+                  }}
                   required
                   className="w-full h-[46px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
                 >
@@ -520,21 +984,20 @@ export function RouteBuilderPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-              <div className="md:col-span-8">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+              <div className="md:col-span-7">
                 <Field
                   id="route-origin"
-                  label="PONTO DE SAÍDA (PADRÃO DA EMPRESA SOBRESCREVÍVEL) *"
+                  label="PONTO DE SAÍDA (PADRÃO DA EMPRESA SOBRESCREVÍVEL)"
                   placeholder="Ex.: Av. Recanto das Emas, Quadra 201 - Brasília - DF"
                   value={originAddress}
                   onChange={(e) => setOriginAddress(e.target.value)}
-                  hint="Pré-preenchido com a base configurada da empresa; você pode ajustar apenas para esta rota."
-                  required
+                  hint="Herdado automaticamente da base da empresa (ou da rota reutilizada); ajuste apenas se precisar sair de outro local."
                 />
               </div>
 
-              <div className="md:col-span-4 pb-1">
-                <label className="flex items-center gap-3 h-[46px] px-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] cursor-pointer select-none">
+              <div className="md:col-span-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-2.5 md:pt-5">
+                <label className="flex items-center gap-3 h-[44px] px-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={returnToBase}
@@ -543,6 +1006,24 @@ export function RouteBuilderPage() {
                   />
                   <span className="text-xs font-mono-tech text-[var(--fg-primary)]">
                     RETORNAR À BASE AO FINAL
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-3 h-[44px] px-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] cursor-pointer select-none">
+                  <input
+                    id="route-is-standard"
+                    type="checkbox"
+                    checked={isStandardRoute}
+                    onChange={(e) => setIsStandardRoute(e.target.checked)}
+                    className="w-4 h-4 accent-[#f9f4eb]"
+                  />
+                  <Star
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isStandardRoute ? 'text-[#e0a236] fill-current' : 'text-[var(--fg-muted)]'
+                    }`}
+                  />
+                  <span className="text-xs font-mono-tech text-[var(--fg-primary)]">
+                    SALVAR COMO ROTA PADRÃO
                   </span>
                 </label>
               </div>
@@ -580,7 +1061,8 @@ export function RouteBuilderPage() {
                 </MonoLabel>
                 <p className="mt-1 text-xs text-[var(--fg-muted)]">
                   Apenas entregas livres (Pendentes ou Não Realizadas sem rota ativa) podem ser
-                  vinculadas. Limite de 50 paradas por rota.
+                  vinculadas. Você pode combinar com uma rota reutilizada ou usar somente estas
+                  entregas (limite de 50 paradas).
                 </p>
               </div>
 
@@ -625,8 +1107,8 @@ export function RouteBuilderPage() {
                   NENHUMA ENTREGA DISPONÍVEL NO MOMENTO.
                 </p>
                 <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
-                  Você pode criar o rascunho vazio agora e adicionar entregas depois, ou cadastrar
-                  entregas primeiro.
+                  Você pode reutilizar uma Rota Padrão acima, criar o rascunho vazio agora e
+                  adicionar entregas depois, ou cadastrar entregas primeiro.
                 </p>
               </div>
             ) : (
@@ -679,14 +1161,33 @@ export function RouteBuilderPage() {
             )}
           </section>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-            <Button type="button" variant="outline" onClick={() => navigate('/app/rotas')}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
-              <Check className="w-4 h-4" />
-              {createMutation.isPending ? 'Criando Rascunho...' : 'Criar Rascunho da Rota'}
-            </Button>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+            <p className="font-mono-tech text-[11px] text-[var(--fg-muted)] tabular-nums">
+              {totalSelectedStopsCount > 0
+                ? `${totalSelectedStopsCount} PARADA${totalSelectedStopsCount === 1 ? '' : 'S'} NA NOVA ROTA${
+                    sourceRouteId && selectedSourceStopIds.length > 0
+                      ? ` (${selectedSourceStopIds.length} REUTILIZADA${
+                          selectedSourceStopIds.length === 1 ? '' : 'S'
+                        }${
+                          selectedDeliveryIds.length > 0
+                            ? ` + ${selectedDeliveryIds.length} AVULSA${
+                                selectedDeliveryIds.length === 1 ? '' : 'S'
+                              }`
+                            : ''
+                        })`
+                      : ''
+                  }`
+                : 'RASCUNHO VAZIO (VOCÊ PODE INCLUIR PARADAS DEPOIS)'}
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <Button type="button" variant="outline" onClick={() => navigate('/app/rotas')}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={createMutation.isPending}>
+                <Check className="w-4 h-4" />
+                {createMutation.isPending ? 'Criando Rascunho...' : 'Criar Rascunho da Rota'}
+              </Button>
+            </div>
           </div>
         </form>
       </AppShell>
@@ -713,6 +1214,7 @@ export function RouteBuilderPage() {
   const isAnyMutationRunning =
     updateMetaMutation.isPending ||
     updateNotesMutation.isPending ||
+    toggleStandardMutation.isPending ||
     optimizeMutation.isPending ||
     reorderMutation.isPending ||
     addStopMutation.isPending ||
@@ -766,6 +1268,36 @@ export function RouteBuilderPage() {
             <ArrowLeft className="w-4 h-4" />
             Rotas
           </Button>
+
+          {route && (
+            <Button
+              variant="outline"
+              size="compact"
+              disabled={isAnyMutationRunning}
+              onClick={() => {
+                setFeedback(null);
+                toggleStandardMutation.mutate(!route.isStandard);
+              }}
+            >
+              <Star
+                className={`w-4 h-4 ${
+                  route.isStandard ? 'text-[#e0a236] fill-current' : ''
+                }`}
+              />
+              {route.isStandard ? 'Rota Padrão' : 'Tornar Padrão'}
+            </Button>
+          )}
+
+          {route && (
+            <Button
+              variant="outline"
+              size="compact"
+              onClick={() => navigate(`/app/rotas/nova?reuseRoute=${route.id}`)}
+            >
+              <Copy className="w-4 h-4" />
+              Reutilizar
+            </Button>
+          )}
 
           {route && !isClosed && route.counts.pending > 0 && (
             <Button
@@ -888,6 +1420,12 @@ export function RouteBuilderPage() {
           {/* Status + Feedback */}
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={route.status} />
+            {route.isStandard && (
+              <span className="font-mono-tech text-[11px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#c98a1a]/16 text-[#e0a236]">
+                <Star className="w-3 h-3 fill-current" />
+                ROTA PADRÃO REUTILIZÁVEL
+              </span>
+            )}
             {route.returnToBase && (
               <span className="font-mono-tech text-[11px] px-2.5 py-1 rounded-[4px] bg-[var(--bg-surface)] text-[var(--fg-muted)] shadow-[var(--shadow-card)]">
                 RETORNO À BASE ATIVO
@@ -1233,8 +1771,8 @@ export function RouteBuilderPage() {
                           required
                         />
                       </div>
-                      <div className="sm:col-span-4">
-                        <label className="flex items-center gap-2.5 h-[46px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] cursor-pointer select-none">
+                      <div className="sm:col-span-4 space-y-2">
+                        <label className="flex items-center gap-2.5 h-[42px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={returnToBase}
@@ -1242,6 +1780,22 @@ export function RouteBuilderPage() {
                             className="w-4 h-4 accent-[#f9f4eb]"
                           />
                           <span className="font-mono-tech text-[11px]">RETORNO À BASE</span>
+                        </label>
+                        <label className="flex items-center gap-2.5 h-[42px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={isStandardRoute}
+                            onChange={(e) => setIsStandardRoute(e.target.checked)}
+                            className="w-4 h-4 accent-[#f9f4eb]"
+                          />
+                          <Star
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isStandardRoute
+                                ? 'text-[#e0a236] fill-current'
+                                : 'text-[var(--fg-muted)]'
+                            }`}
+                          />
+                          <span className="font-mono-tech text-[11px]">ROTA PADRÃO</span>
                         </label>
                       </div>
                     </div>

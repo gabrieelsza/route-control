@@ -34,14 +34,22 @@ export const listRoutesQuerySchema = z.object({
     .optional(),
   driverId: z.string().trim().min(1).optional(),
   search: z.string().trim().max(120).optional(),
+  standardOnly: z
+    .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+    .optional()
+    .transform((v) => v === true || v === 'true' || v === '1'),
 });
 
 export const createRouteSchema = z.object({
   title: z
-    .string({ required_error: 'Título da rota é obrigatório.' })
+    .string()
     .trim()
-    .min(2, 'Título da rota deve ter pelo menos 2 caracteres.')
-    .max(120, 'Título da rota deve ter no máximo 120 caracteres.'),
+    .max(120, 'Título da rota deve ter no máximo 120 caracteres.')
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined))
+    .refine((v) => v === undefined || v.length >= 2, {
+      message: 'Título da rota deve ter pelo menos 2 caracteres.',
+    }),
   routeDate: z
     .string({ required_error: 'Data da rota é obrigatória.' })
     .trim()
@@ -55,8 +63,15 @@ export const createRouteSchema = z.object({
     .max(50, 'Uma rota pode conter no máximo 50 paradas no MVP.')
     .default([])
     .transform((ids) => Array.from(new Set(ids))),
+  sourceRouteId: optionalTrimmedString(80),
+  sourceStopIds: z
+    .array(z.string().trim().min(1))
+    .max(50, 'Uma rota pode conter no máximo 50 paradas no MVP.')
+    .optional()
+    .transform((ids) => (ids === undefined ? undefined : Array.from(new Set(ids)))),
   originAddress: optionalTrimmedString(300),
-  returnToBase: z.boolean().optional().default(false),
+  returnToBase: z.boolean().optional(),
+  isStandard: z.boolean().optional().default(false),
   notes: nullableTrimmedString(1000),
 });
 
@@ -81,11 +96,16 @@ export const updateRouteSchema = z
       .max(300)
       .optional(),
     returnToBase: z.boolean().optional(),
+    isStandard: z.boolean().optional(),
     notes: nullableTrimmedString(1000),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Informe ao menos um campo para atualizar.',
   });
+
+export const updateRouteStandardSchema = z.object({
+  isStandard: z.boolean({ required_error: 'Informe se a rota é padrão.' }),
+});
 
 export const updateRouteNotesSchema = z.object({
   notes: z
@@ -127,6 +147,7 @@ export type ListRoutesQuery = z.infer<typeof listRoutesQuerySchema>;
 export type CreateRouteInput = z.infer<typeof createRouteSchema>;
 export type UpdateRouteInput = z.infer<typeof updateRouteSchema>;
 export type UpdateRouteNotesInput = z.infer<typeof updateRouteNotesSchema>;
+export type UpdateRouteStandardInput = z.infer<typeof updateRouteStandardSchema>;
 export type AddRouteStopInput = z.infer<typeof addRouteStopSchema>;
 export type ReorderRouteStopsInput = z.infer<typeof reorderRouteStopsSchema>;
 export type ChangeRouteDriverInput = z.infer<typeof changeRouteDriverSchema>;

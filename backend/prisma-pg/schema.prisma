@@ -93,6 +93,7 @@ model Route {
   originLat                  Float?
   originLng                  Float?
   returnToBase               Boolean   @default(false)
+  isStandard                 Boolean   @default(false)
   notes                      String?
   trackingConsentStatus      String    @default("NOT_ASKED") // NOT_ASKED | GRANTED | DENIED | REVOKED
   trackingConsentUpdatedAt   DateTime?
@@ -121,6 +122,7 @@ model Route {
 
   @@index([tenantId, routeDate, status])
   @@index([tenantId, driverId, status])
+  @@index([tenantId, isStandard])
   @@map("routes")
 }
 

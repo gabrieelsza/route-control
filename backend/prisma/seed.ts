@@ -175,6 +175,7 @@ async function main(): Promise<void> {
       originLat: pilotOriginLat,
       originLng: pilotOriginLng,
       returnToBase: false,
+      isStandard: true,
       notes:
         'Retirar malote extra na bancada 02 antes da saída. Priorizar entregas de Taguatinga e Águas Claras antes das 11h30.',
       estimatedDistanceMeters: 48700,
@@ -200,6 +201,7 @@ async function main(): Promise<void> {
       originLat: pilotOriginLat,
       originLng: pilotOriginLng,
       returnToBase: false,
+      isStandard: false,
       notes: 'Entrega expressa em unidades hospitalares — confirmar nome do recebedor.',
       trackingConsentStatus: 'GRANTED',
       trackingConsentUpdatedAt: liveStartedAt,
@@ -252,6 +254,7 @@ async function main(): Promise<void> {
       originLat: pilotOriginLat,
       originLng: pilotOriginLng,
       returnToBase: false,
+      isStandard: true,
       notes: 'Circuito padrão de ontem concluído com 1 ocorrência de setor fechado em Águas Claras.',
       estimatedDistanceMeters: 43200,
       estimatedDurationSeconds: 4920,
