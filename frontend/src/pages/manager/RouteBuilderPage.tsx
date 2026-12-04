@@ -770,7 +770,7 @@ export function RouteBuilderPage() {
                       : 'Nenhuma rota encontrada para o termo buscado.'}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[240px] overflow-y-auto pr-1">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[240px] overflow-y-auto modal-scroll pr-1.5">
                     {filteredReusableRoutes.map((item) => {
                       const isSelected = sourceRouteId === item.id;
                       return (
@@ -869,7 +869,7 @@ export function RouteBuilderPage() {
                     )}
 
                     {!loadingSourceRoute && sourceStops.length > 0 && (
-                      <div className="space-y-1.5 max-h-[240px] overflow-y-auto pr-1">
+                      <div className="space-y-1.5 max-h-[240px] overflow-y-auto modal-scroll pr-1.5">
                         {sourceStops.map((stop) => {
                           const checked = selectedSourceStopIds.includes(stop.id);
                           return (
@@ -1112,7 +1112,7 @@ export function RouteBuilderPage() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-[380px] overflow-y-auto modal-scroll pr-1.5">
                 {filteredAvailableDeliveries.map((delivery) => {
                   const checked = selectedDeliveryIds.includes(delivery.id);
                   return (
@@ -1854,6 +1854,18 @@ export function RouteBuilderPage() {
         onClose={() => setAddStopModalOpen(false)}
         title={isActiveRoute ? 'Incluir Entrega na Rota Ativa' : 'Adicionar Entrega à Rota'}
         tag={isActiveRoute ? 'IMPREVISTO • ENTREGA URGENTE' : 'ENTREGAS LIVRES'}
+        footer={
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              onClick={() => setAddStopModalOpen(false)}
+            >
+              Fechar
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-4">
           {isActiveRoute && (
@@ -1878,7 +1890,7 @@ export function RouteBuilderPage() {
               Nenhuma entrega disponível livre para alocação.
             </p>
           ) : (
-            <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-[340px] overflow-y-auto modal-scroll pr-1.5">
               {filteredAvailableDeliveries.map((d) => (
                 <div
                   key={d.id}

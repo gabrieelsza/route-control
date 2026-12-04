@@ -637,6 +637,24 @@ export function DashboardPage() {
         onClose={() => setInspectRouteId(null)}
         tag={inspectedRoute ? `DRILL-DOWN • ${inspectedRoute.driver.name}` : undefined}
         title={inspectedRoute?.title ?? 'Paradas da Rota'}
+        footer={
+          inspectedRoute ? (
+            <div className="flex justify-end gap-2">
+              {inspectedRoute.status !== 'COMPLETED' && (
+                <Link
+                  to={`/app/rotas/${inspectedRoute.id}`}
+                  className="font-mono-tech h-[38px] px-4 text-[11px] rounded-[4px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+                >
+                  Gerenciar Rota
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              )}
+              <Button variant="outline" size="compact" onClick={() => setInspectRouteId(null)}>
+                Fechar
+              </Button>
+            </div>
+          ) : undefined
+        }
       >
         {inspectedRoute && (
           <div className="space-y-4">
@@ -664,7 +682,7 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <ol className="space-y-2.5 max-h-[50vh] overflow-y-auto pr-1">
+            <ol className="space-y-2.5">
               {inspectedRoute.stops.map((stop) => (
                 <li key={stop.id} className="surface-inset p-3.5 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -714,21 +732,6 @@ export function DashboardPage() {
                 </li>
               ))}
             </ol>
-
-            <div className="flex justify-end gap-2 pt-1">
-              {inspectedRoute.status !== 'COMPLETED' && (
-                <Link
-                  to={`/app/rotas/${inspectedRoute.id}`}
-                  className="font-mono-tech h-[38px] px-4 text-[11px] rounded-[4px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity"
-                >
-                  Gerenciar Rota
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              )}
-              <Button variant="outline" size="compact" onClick={() => setInspectRouteId(null)}>
-                Fechar
-              </Button>
-            </div>
           </div>
         )}
       </Modal>

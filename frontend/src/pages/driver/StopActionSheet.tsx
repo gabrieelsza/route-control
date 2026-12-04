@@ -1,7 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, RotateCcw, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { MonoLabel } from '../../components/ui/MonoLabel';
+import { useModalIsolation } from '../../hooks/useModalIsolation';
 import type {
   CompleteStopPayload,
   DriverRouteStop,
@@ -46,9 +48,27 @@ export function StopActionSheet({
   const [failureReason, setFailureReason] = useState<FailureReasonCode | ''>('');
   const [revertTarget, setRevertTarget] = useState<'PENDING' | 'COMPLETED' | 'FAILED'>('PENDING');
   const [localError, setLocalError] = useState<string | null>(null);
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  const portalHostRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const isOpen = Boolean(stop && mode);
+
+  useModalIsolation(isOpen, dialogRef, portalHostRef);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollBodyRef.current;
+    if (!el) return;
+    const nextScrolled = el.scrollTop > 4;
+    setIsScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+  }, []);
 
   useEffect(() => {
-    if (!stop || !mode) return;
+    if (!stop || !mode) {
+      setIsScrolled(false);
+      return;
+    }
     setLocalError(null);
     setReceiverName(stop.receiverName ?? '');
     setExecutionNotes(stop.executionNotes ?? '');
@@ -61,17 +81,6 @@ export function StopActionSheet({
       setRevertTarget('PENDING');
     }
   }, [stop, mode]);
-
-  useEffect(() => {
-    if (!stop || !mode) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !isSubmitting) {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [stop, mode, isSubmitting, onClose]);
 
   if (!stop || !mode) return null;
 
@@ -141,22 +150,31 @@ export function StopActionSheet({
 
   const displayError = localError || errorMessage;
 
-  return (
+  const sheetContent = (
     <div
+      ref={portalHostRef}
+      data-modal-portal="true"
       data-theme="cream"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={sheetTitle}
-      onClick={() => {
-        if (!isSubmitting) onClose();
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-[3px] p-0 sm:p-4 overflow-hidden overscroll-none modal-backdrop-enter"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          e.preventDefault();
+        }
       }}
     >
       <div
-        className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-[var(--shadow-modal)] rounded-t-[12px] sm:rounded-[10px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
-        onClick={(e) => e.stopPropagation()}
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={sheetTitle}
+        tabIndex={-1}
+        className="w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-[var(--shadow-modal)] rounded-t-[12px] sm:rounded-[10px] focus:outline-none sheet-dialog-enter"
       >
-        <div className="flex items-start justify-between gap-3 pb-2">
+        <div
+          className={`shrink-0 flex items-start justify-between gap-3 px-5 pt-5 pb-3 border-b transition-colors duration-150 ${
+            isScrolled ? 'border-[var(--border-rule)]' : 'border-transparent'
+          }`}
+        >
           <div className="min-w-0">
             <MonoLabel
               dotColor={mode === 'fail' ? 'red' : mode === 'complete' ? 'green' : 'amber'}
@@ -176,13 +194,21 @@ export function StopActionSheet({
             onClick={onClose}
             disabled={isSubmitting}
             aria-label="Fechar painel de ação"
-            className="h-[40px] w-[40px] rounded-[4px] bg-[var(--bg-surface-subtle)] inline-flex items-center justify-center text-[var(--fg-primary)] hover:opacity-80 cursor-pointer shrink-0"
+            title="Fechar"
+            className="h-[40px] px-3 rounded-[4px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)] inline-flex items-center justify-center gap-1.5 font-mono-tech text-[11px] text-[var(--fg-primary)] hover:opacity-85 active:scale-[0.97] transition-[opacity,transform] duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
           >
             <X className="w-4 h-4" />
+            <span>Fechar</span>
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <div
+          ref={scrollBodyRef}
+          onScroll={handleScroll}
+          data-modal-scroll-body="true"
+          className="flex-1 min-h-0 overflow-y-auto modal-scroll px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+        >
+        <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'complete' && (
             <>
               <Button
@@ -434,7 +460,10 @@ export function StopActionSheet({
             </Button>
           </div>
         </form>
+        </div>
       </div>
     </div>
   );
+
+  return createPortal(sheetContent, document.body);
 }

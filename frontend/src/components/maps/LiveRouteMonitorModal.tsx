@@ -204,6 +204,13 @@ export function LiveRouteMonitorModal({ routeId, onClose }: LiveRouteMonitorModa
           : 'ACOMPANHAMENTO EM TEMPO REAL'
       }
       title={data?.route.title ?? 'Carregando acompanhamento...'}
+      footer={
+        <div className="flex justify-end">
+          <Button variant="outline" size="compact" onClick={onClose}>
+            Fechar
+          </Button>
+        </div>
+      }
     >
       {(liveQuery.isLoading || (liveQuery.isError && liveQuery.isFetching)) && !data && (
         <LoadingState
@@ -353,7 +360,7 @@ export function LiveRouteMonitorModal({ routeId, onClose }: LiveRouteMonitorModa
                   Nenhum evento operacional registrado ainda nesta rota.
                 </div>
               ) : (
-                <ul className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                <ul className="space-y-2 max-h-[420px] overflow-y-auto modal-scroll pr-1.5">
                   {data.feed.map((ev) => (
                     <li
                       key={ev.id}
@@ -379,12 +386,6 @@ export function LiveRouteMonitorModal({ routeId, onClose }: LiveRouteMonitorModa
                 </ul>
               )}
             </div>
-          </div>
-
-          <div className="flex justify-end pt-1">
-            <Button variant="outline" size="compact" onClick={onClose}>
-              Fechar
-            </Button>
           </div>
         </div>
       )}

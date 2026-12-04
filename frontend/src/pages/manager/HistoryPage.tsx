@@ -312,6 +312,47 @@ export function HistoryPage() {
             : 'HISTÓRICO DA ROTA'
         }
         title={detail?.route.title ?? 'Carregando detalhes...'}
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {detail && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="compact"
+                    disabled={toggleStandardMutation.isPending}
+                    onClick={() =>
+                      toggleStandardMutation.mutate({
+                        id: detail.route.id,
+                        isStandard: !detail.route.isStandard,
+                      })
+                    }
+                  >
+                    <Star
+                      className={`w-3.5 h-3.5 ${
+                        detail.route.isStandard ? 'text-[#e0a236] fill-current' : ''
+                      }`}
+                    />
+                    {detail.route.isStandard ? 'Remover Padrão' : 'Tornar Rota Padrão'}
+                  </Button>
+                  <Button
+                    size="compact"
+                    onClick={() => {
+                      setSelectedRouteId(null);
+                      navigate(`/app/rotas/nova?reuseRoute=${detail.route.id}`);
+                    }}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Reutilizar Rota
+                  </Button>
+                </>
+              )}
+            </div>
+            <Button variant="outline" size="compact" onClick={() => setSelectedRouteId(null)}>
+              Fechar
+            </Button>
+          </div>
+        }
       >
         {detailQuery.isLoading && (
           <p className="py-6 font-mono-tech text-xs text-[var(--fg-muted)]">
@@ -326,7 +367,7 @@ export function HistoryPage() {
         )}
 
         {detail && (
-          <div className="space-y-5 max-h-[70vh] overflow-y-auto pr-1">
+          <div className="space-y-5">
             {/* Resumo */}
             <div className="surface-inset p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -474,42 +515,6 @@ export function HistoryPage() {
                 </ul>
               </div>
             )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="compact"
-                  disabled={toggleStandardMutation.isPending}
-                  onClick={() =>
-                    toggleStandardMutation.mutate({
-                      id: detail.route.id,
-                      isStandard: !detail.route.isStandard,
-                    })
-                  }
-                >
-                  <Star
-                    className={`w-3.5 h-3.5 ${
-                      detail.route.isStandard ? 'text-[#e0a236] fill-current' : ''
-                    }`}
-                  />
-                  {detail.route.isStandard ? 'Remover Padrão' : 'Tornar Rota Padrão'}
-                </Button>
-                <Button
-                  size="compact"
-                  onClick={() => {
-                    setSelectedRouteId(null);
-                    navigate(`/app/rotas/nova?reuseRoute=${detail.route.id}`);
-                  }}
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  Reutilizar Rota
-                </Button>
-              </div>
-              <Button variant="outline" size="compact" onClick={() => setSelectedRouteId(null)}>
-                Fechar
-              </Button>
-            </div>
           </div>
         )}
       </Modal>
