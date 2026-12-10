@@ -15,6 +15,7 @@ import { authRoutes } from './routes/authRoutes.js';
 import { companyRoutes } from './routes/companyRoutes.js';
 import { dashboardRoutes } from './routes/dashboardRoutes.js';
 import { deliveryRoutes } from './routes/deliveryRoutes.js';
+import { fixedDeliveryRoutes } from './routes/fixedDeliveryRoutes.js';
 import { driverRoutes } from './routes/driverRoutes.js';
 import { driversRoutes } from './routes/driversRoutes.js';
 import { eventsRoutes } from './routes/eventsRoutes.js';
@@ -107,6 +108,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.register(companyRoutes);
   app.register(driversRoutes);
   app.register(deliveryRoutes);
+  app.register(fixedDeliveryRoutes);
   app.register(routeRoutes);
   app.register(driverRoutes);
   app.register(dashboardRoutes);

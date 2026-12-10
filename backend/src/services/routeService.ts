@@ -363,8 +363,9 @@ export const routeService = {
 
     const resolvedReturnToBase = input.returnToBase ?? sourceRoute?.returnToBase ?? false;
     const resolvedNotes = input.notes !== undefined ? input.notes : (sourceRoute?.notes ?? null);
+    const fixedDeliveryIds = input.fixedDeliveryIds ?? [];
 
-    if (clonedStops.length + input.deliveryIds.length > MAX_STOPS_PER_ROUTE) {
+    if (clonedStops.length + fixedDeliveryIds.length + input.deliveryIds.length > MAX_STOPS_PER_ROUTE) {
       throw new AppError(
         400,
         'MAX_STOPS_EXCEEDED',
@@ -373,6 +374,53 @@ export const routeService = {
     }
 
     const createdRouteId = await prisma.$transaction(async (tx) => {
+      // RN-020: valida todas as entregas fixas selecionadas dentro da transação
+      const fixedDeliveryById = new Map<
+        string,
+        {
+          id: string;
+          recipientName: string;
+          recipientPhone: string | null;
+          addressText: string;
+          addressNormalized: string;
+          lat: number | null;
+          lng: number | null;
+          orderCode: string | null;
+          isStandard: boolean;
+          productNotes: string | null;
+          notes: string | null;
+          active: boolean;
+        }
+      >();
+
+      if (fixedDeliveryIds.length > 0) {
+        const fixedRecords = await tx.fixedDelivery.findMany({
+          where: {
+            tenantId,
+            id: { in: fixedDeliveryIds },
+          },
+        });
+
+        if (fixedRecords.length !== fixedDeliveryIds.length) {
+          throw new AppError(
+            404,
+            'FIXED_DELIVERY_NOT_FOUND',
+            'Uma ou mais entregas fixas selecionadas não pertencem a esta empresa.'
+          );
+        }
+
+        for (const record of fixedRecords) {
+          if (!record.active) {
+            throw new AppError(
+              409,
+              'FIXED_DELIVERY_INACTIVE',
+              `A entrega fixa "${record.recipientName}" está inativa e não pode ser adicionada à rota.`
+            );
+          }
+          fixedDeliveryById.set(record.id, record);
+        }
+      }
+
       // RN-006: valida todas as entregas avulsas selecionadas dentro da transação
       if (input.deliveryIds.length > 0) {
         const deliveries = await tx.delivery.findMany({
@@ -455,6 +503,40 @@ export const routeService = {
             tenantId,
             routeId: route.id,
             deliveryId: clonedDelivery.id,
+            sequenceOrder: nextSequenceOrder++,
+            status: 'PENDING',
+          },
+        });
+      }
+
+      // RN-020: clona entregas fixas selecionadas como novas entregas PENDING sem alterar o catálogo fixo
+      for (const fixedId of fixedDeliveryIds) {
+        const fixed = fixedDeliveryById.get(fixedId);
+        if (!fixed) continue;
+
+        const clonedFromFixed = await tx.delivery.create({
+          data: {
+            tenantId,
+            recipientName: fixed.recipientName,
+            recipientPhone: fixed.recipientPhone,
+            addressText: fixed.addressText,
+            addressNormalized: fixed.addressNormalized,
+            lat: fixed.lat,
+            lng: fixed.lng,
+            orderCode: fixed.orderCode,
+            isStandard: fixed.isStandard,
+            productNotes: fixed.productNotes,
+            notes: fixed.notes,
+            status: 'PENDING',
+            currentRouteId: route.id,
+          },
+        });
+
+        await tx.routeStop.create({
+          data: {
+            tenantId,
+            routeId: route.id,
+            deliveryId: clonedFromFixed.id,
             sequenceOrder: nextSequenceOrder++,
             status: 'PENDING',
           },
@@ -681,8 +763,80 @@ export const routeService = {
     const targetDeliveryStatus = isActiveRoute ? 'IN_ROUTE' : 'PENDING';
 
     await prisma.$transaction(async (tx) => {
+      const nextSequence =
+        existing.stops.length > 0
+          ? Math.max(...existing.stops.map((s) => s.sequenceOrder)) + 1
+          : 1;
+
+      if (input.fixedDeliveryId) {
+        const fixed = await tx.fixedDelivery.findFirst({
+          where: { id: input.fixedDeliveryId, tenantId },
+        });
+
+        if (!fixed) {
+          throw new AppError(
+            404,
+            'FIXED_DELIVERY_NOT_FOUND',
+            'Entrega fixa não encontrada nesta empresa.'
+          );
+        }
+
+        if (!fixed.active) {
+          throw new AppError(
+            409,
+            'FIXED_DELIVERY_INACTIVE',
+            `A entrega fixa "${fixed.recipientName}" está inativa.`
+          );
+        }
+
+        const createdDelivery = await tx.delivery.create({
+          data: {
+            tenantId,
+            recipientName: fixed.recipientName,
+            recipientPhone: fixed.recipientPhone,
+            addressText: fixed.addressText,
+            addressNormalized: fixed.addressNormalized,
+            lat: fixed.lat,
+            lng: fixed.lng,
+            orderCode: fixed.orderCode,
+            isStandard: fixed.isStandard,
+            productNotes: fixed.productNotes,
+            notes: fixed.notes,
+            status: targetDeliveryStatus,
+            currentRouteId: routeId,
+          },
+        });
+
+        const createdStop = await tx.routeStop.create({
+          data: {
+            tenantId,
+            routeId,
+            deliveryId: createdDelivery.id,
+            sequenceOrder: nextSequence,
+            status: 'PENDING',
+          },
+        });
+
+        if (isActiveRoute) {
+          await tx.deliveryStatusLog.create({
+            data: {
+              tenantId,
+              deliveryId: createdDelivery.id,
+              routeId,
+              routeStopId: createdStop.id,
+              changedByUserId: userId,
+              previousStatus: 'PENDING',
+              newStatus: targetDeliveryStatus,
+              notes: 'Entrega fixa incluída em rota ativa pelo gestor.',
+            },
+          });
+        }
+
+        return;
+      }
+
       const delivery = await tx.delivery.findFirst({
-        where: { id: input.deliveryId, tenantId },
+        where: { id: input.deliveryId!, tenantId },
       });
 
       if (!delivery) {
@@ -704,11 +858,6 @@ export const routeService = {
           `A entrega para "${delivery.recipientName}" não pode ser adicionada (status atual: ${delivery.status}).`
         );
       }
-
-      const nextSequence =
-        existing.stops.length > 0
-          ? Math.max(...existing.stops.map((s) => s.sequenceOrder)) + 1
-          : 1;
 
       const createdStop = await tx.routeStop.create({
         data: {

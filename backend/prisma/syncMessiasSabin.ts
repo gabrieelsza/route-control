@@ -2,17 +2,21 @@ import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import {
   PILOT_TENANT_ID,
-  populateMessiasSabinScenario,
+  populateMessiasSabinFixedDeliveries,
 } from './sabinBrasiliaEntornoData.js';
 
 const prisma = new PrismaClient();
 
 /**
- * Script seguro e idempotente (somente upserts, zero deleteMany) para sincronizar
- * todas as 55 unidades do Laboratório Sabin (Brasília/DF + cidades do Entorno)
- * no perfil do Messias (tenant-messias-piloto) no banco ativo (SQLite ou PostgreSQL).
+ * Script idempotente para sincronizar todas as 97 unidades fixas do Laboratório Sabin
+ * (DF + Entorno) no perfil do Messias (tenant-messias-piloto) no banco ativo (SQLite ou PostgreSQL).
+ *
+ * Por padrão preserva rotas/entregas existentes (somente upserts em `fixed_deliveries`).
+ * Passe `--clean-demo` para limpar rotas/entregas de teste do perfil do Messias antes de popular.
  */
 async function main(): Promise<void> {
+  const cleanDemoOperations = process.argv.includes('--clean-demo');
+
   const tenant = await prisma.tenant.findFirst({
     where: {
       OR: [{ id: PILOT_TENANT_ID }, { name: { contains: 'Messias' } }],
@@ -23,29 +27,14 @@ async function main(): Promise<void> {
     throw new Error('Perfil/empresa do Messias não encontrado no banco de dados.');
   }
 
-  const drivers = await prisma.user.findMany({
-    where: { tenantId: tenant.id, role: 'DRIVER', active: true },
-    orderBy: { createdAt: 'asc' },
-  });
-
-  if (drivers.length === 0) {
-    throw new Error(`Nenhum motorista ativo encontrado na empresa "${tenant.name}".`);
-  }
-
-  const driverCarlos = drivers[0];
-  const driverJoao = drivers[1] ?? drivers[0];
-
-  const summary = await populateMessiasSabinScenario({
+  const summary = await populateMessiasSabinFixedDeliveries({
     prisma,
     tenantId: tenant.id,
-    driverCarlosId: driverCarlos.id,
-    driverJoaoId: driverJoao.id,
-    cleanExistingSeed: false,
+    cleanDemoOperations,
   });
 
-  console.log(`[syncMessiasSabin] Cenário Sabin Brasília + Entorno aplicado em "${tenant.name}":`, {
+  console.log(`[syncMessiasSabin] 97 Entregas Fixas Sabin aplicadas em "${tenant.name}":`, {
     tenantId: tenant.id,
-    drivers: [driverCarlos.name, driverJoao.name],
     ...summary,
   });
 }

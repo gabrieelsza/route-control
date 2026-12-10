@@ -75,6 +75,13 @@ export const routeService = {
     });
   },
 
+  addFixedStop(routeId: string, fixedDeliveryId: string) {
+    return apiRequest<RouteDetailResponse>(`/routes/${routeId}/stops`, {
+      method: 'POST',
+      body: JSON.stringify({ fixedDeliveryId }),
+    });
+  },
+
   removeStop(routeId: string, stopId: string) {
     return apiRequest<RouteDetailResponse>(`/routes/${routeId}/stops/${stopId}`, {
       method: 'DELETE',

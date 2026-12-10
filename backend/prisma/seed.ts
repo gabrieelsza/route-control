@@ -5,7 +5,7 @@ import {
   PILOT_ORIGIN_LAT,
   PILOT_ORIGIN_LNG,
   PILOT_TENANT_ID,
-  populateMessiasSabinScenario,
+  populateMessiasSabinFixedDeliveries,
 } from './sabinBrasiliaEntornoData.js';
 
 const prisma = new PrismaClient();
@@ -128,15 +128,13 @@ async function main(): Promise<void> {
     },
   });
 
-  const summary = await populateMessiasSabinScenario({
+  const summary = await populateMessiasSabinFixedDeliveries({
     prisma,
     tenantId: pilotTenant.id,
-    driverCarlosId: driverCarlos.id,
-    driverJoaoId: driverJoao.id,
-    cleanExistingSeed: true,
+    cleanDemoOperations: true,
   });
 
-  console.log('Seed Brasília/Entorno Sabin executado com sucesso:', {
+  console.log('Seed limpo com 97 Entregas Fixas Sabin (DF + Entorno) executado:', {
     superAdmin: 'admin@rotas.local',
     tenant: pilotTenant.name,
     manager: manager.email,

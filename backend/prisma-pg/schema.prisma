@@ -22,6 +22,7 @@ model Tenant {
 
   users              User[]
   deliveries         Delivery[]
+  fixedDeliveries    FixedDelivery[]
   routes             Route[]
   routeStops         RouteStop[]
   routeLocationPings RouteLocationPing[]
@@ -80,6 +81,31 @@ model Delivery {
   @@index([tenantId, currentRouteId])
   @@index([tenantId, createdAt])
   @@map("deliveries")
+}
+
+model FixedDelivery {
+  id                String   @id @default(cuid())
+  tenantId          String
+  recipientName     String
+  region            String?
+  recipientPhone    String?
+  addressText       String
+  addressNormalized String
+  lat               Float?
+  lng               Float?
+  orderCode         String?
+  isStandard        Boolean  @default(true)
+  productNotes      String?
+  notes             String?
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, active])
+  @@index([tenantId, region])
+  @@map("fixed_deliveries")
 }
 
 model Route {

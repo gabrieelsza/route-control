@@ -7,7 +7,7 @@ import {
   PILOT_ORIGIN_LAT,
   PILOT_ORIGIN_LNG,
   PILOT_TENANT_ID,
-  populateMessiasSabinScenario,
+  populateMessiasSabinFixedDeliveries,
 } from './sabinBrasiliaEntornoData.js';
 
 const prisma = new PrismaClient();
@@ -20,7 +20,7 @@ function generateStrongPassword(): string {
  * Bootstrap seguro e idempotente para produção (Neon PostgreSQL).
  * - Nunca executa deleteMany em dados já existentes.
  * - Garante os 2 acessos iniciais (SUPER_ADMIN e MANAGER Messias).
- * - Popula todas as 55 unidades Sabin (Brasília/DF + Entorno) quando a empresa ainda estiver vazia.
+ * - Garante o catálogo de 97 Entregas Fixas Sabin (DF + Entorno) no perfil do Messias.
  */
 async function main(): Promise<void> {
   const adminEmail = (process.env.PROD_ADMIN_EMAIL?.trim() || 'admin@controle-rotas.app').toLowerCase();
@@ -101,10 +101,10 @@ async function main(): Promise<void> {
   }
 
   // 4. Motoristas do Messias
-  let driverCarlos = await prisma.user.findUnique({ where: { email: driverCarlosEmail } });
-  if (!driverCarlos) {
+  const existingCarlos = await prisma.user.findUnique({ where: { email: driverCarlosEmail } });
+  if (!existingCarlos) {
     const rawPassword = process.env.PROD_DRIVER_PASSWORD?.trim() || generateStrongPassword();
-    driverCarlos = await prisma.user.create({
+    await prisma.user.create({
       data: {
         id: 'user-driver-carlos',
         tenantId: pilotTenant.id,
@@ -125,10 +125,10 @@ async function main(): Promise<void> {
     });
   }
 
-  let driverJoao = await prisma.user.findUnique({ where: { email: driverJoaoEmail } });
-  if (!driverJoao) {
+  const existingJoao = await prisma.user.findUnique({ where: { email: driverJoaoEmail } });
+  if (!existingJoao) {
     const rawPassword = process.env.PROD_DRIVER_PASSWORD?.trim() || generateStrongPassword();
-    driverJoao = await prisma.user.create({
+    await prisma.user.create({
       data: {
         id: 'user-driver-joao',
         tenantId: pilotTenant.id,
@@ -149,26 +149,13 @@ async function main(): Promise<void> {
     });
   }
 
-  // 5. Só popula entregas e rotas se o tenant estiver completamente vazio
-  const [existingRoutesCount, existingDeliveriesCount] = await Promise.all([
-    prisma.route.count({ where: { tenantId: pilotTenant.id } }),
-    prisma.delivery.count({ where: { tenantId: pilotTenant.id } }),
-  ]);
-
-  if (existingRoutesCount > 0 || existingDeliveriesCount > 0) {
-    console.log(
-      `[seedProd] Empresa "${pilotTenant.name}" já possui dados (${existingRoutesCount} rotas, ${existingDeliveriesCount} entregas) — nenhum dado foi sobrescrito.`
-    );
-  } else {
-    const summary = await populateMessiasSabinScenario({
-      prisma,
-      tenantId: pilotTenant.id,
-      driverCarlosId: driverCarlos.id,
-      driverJoaoId: driverJoao.id,
-      cleanExistingSeed: false,
-    });
-    console.log(`[seedProd] Cenário piloto "${pilotTenant.name}" populado:`, summary);
-  }
+  // 5. Garante catálogo de 97 entregas fixas Sabin sem apagar dados existentes
+  const summary = await populateMessiasSabinFixedDeliveries({
+    prisma,
+    tenantId: pilotTenant.id,
+    cleanDemoOperations: false,
+  });
+  console.log(`[seedProd] Catálogo fixo Sabin garantido para "${pilotTenant.name}":`, summary);
 
   if (generatedCredentials.length > 0) {
     console.log('\n=== CREDENCIAIS CRIADAS NESTE BOOTSTRAP (SALVE EM LOCAL SEGURO) ===');

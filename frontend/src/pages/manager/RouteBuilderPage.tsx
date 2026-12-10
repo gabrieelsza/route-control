@@ -95,6 +95,13 @@ export function RouteBuilderPage() {
   );
   const [deliverySearch, setDeliverySearch] = useState('');
 
+  // Seleção de Entregas Fixas Reutilizáveis (RN-020 — nunca somem após concluir a rota)
+  const [selectedFixedDeliveryIds, setSelectedFixedDeliveryIds] = useState<string[]>([]);
+  const [fixedDeliverySearch, setFixedDeliverySearch] = useState('');
+  const [fixedDeliveryRegion, setFixedDeliveryRegion] = useState('');
+  const [modalStopTab, setModalStopTab] = useState<'fixed' | 'available' | null>(null);
+  const [modalFixedRegion, setModalFixedRegion] = useState('');
+
   // Feedbacks e modais no modo planejamento
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
@@ -129,6 +136,19 @@ export function RouteBuilderPage() {
     enabled: isCreateMode || addStopModalOpen,
   });
 
+  const { data: fixedDeliveriesData, isLoading: loadingFixedDeliveries } = useQuery({
+    queryKey: ['fixed-deliveries', 'active'],
+    queryFn: async () =>
+      (await deliveryService.listFixedDeliveries?.({ activeOnly: true })) ?? {
+        items: [],
+        total: 0,
+        totalAll: 0,
+        activeCount: 0,
+        regions: [],
+      },
+    enabled: isCreateMode || addStopModalOpen,
+  });
+
   const { data: reusableRoutesData, isLoading: loadingReusableRoutes } = useQuery({
     queryKey: ['routes', 'reusable'],
     queryFn: async () => (await routeService.listRoutes()) ?? { items: [] },
@@ -160,6 +180,8 @@ export function RouteBuilderPage() {
 
   const activeDrivers = driversData?.items ?? [];
   const availableDeliveries = availableDeliveriesData?.items ?? [];
+  const fixedDeliveries = fixedDeliveriesData?.items ?? [];
+  const fixedDeliveryRegions = fixedDeliveriesData?.regions ?? [];
   const reusableRoutes = reusableRoutesData?.items ?? [];
   const standardRoutes = useMemo(
     () => reusableRoutes.filter((r) => Boolean(r.isStandard)),
@@ -256,6 +278,31 @@ export function RouteBuilderPage() {
     );
   }, [availableDeliveries, deliverySearch, modalDeliverySearch, isCreateMode]);
 
+  const filteredFixedDeliveries = useMemo(() => {
+    const activeRegion = isCreateMode ? fixedDeliveryRegion : modalFixedRegion;
+    const query = (isCreateMode ? fixedDeliverySearch : modalDeliverySearch).trim().toLowerCase();
+    return fixedDeliveries.filter((item) => {
+      if (activeRegion && (item.region?.trim() || 'Sem região') !== activeRegion) {
+        return false;
+      }
+      if (!query) return true;
+      return `${item.recipientName} ${item.region ?? ''} ${item.addressText} ${item.orderCode ?? ''} ${item.notes ?? ''}`
+        .toLowerCase()
+        .includes(query);
+    });
+  }, [
+    fixedDeliveries,
+    fixedDeliveryRegion,
+    modalFixedRegion,
+    fixedDeliverySearch,
+    modalDeliverySearch,
+    isCreateMode,
+  ]);
+
+  const effectiveModalStopTab: 'fixed' | 'available' =
+    modalStopTab ??
+    (availableDeliveries.length === 0 && fixedDeliveries.length > 0 ? 'fixed' : 'available');
+
   function invalidateRouteQueries(includeCurrentRoute = false) {
     queryClient.invalidateQueries({ queryKey: ['routes'] });
     if (includeCurrentRoute && id) {
@@ -274,6 +321,9 @@ export function RouteBuilderPage() {
         routeDate,
         driverId,
         deliveryIds: selectedDeliveryIds,
+        ...(selectedFixedDeliveryIds.length > 0
+          ? { fixedDeliveryIds: selectedFixedDeliveryIds }
+          : {}),
         ...(sourceRouteId
           ? {
               sourceRouteId,
@@ -417,6 +467,24 @@ export function RouteBuilderPage() {
     },
   });
 
+  const addFixedStopMutation = useMutation({
+    mutationFn: (fixedDeliveryId: string) => routeService.addFixedStop(id!, fixedDeliveryId),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['route', id], updated);
+      invalidateRouteQueries();
+      setFeedback({
+        type: 'success',
+        text: 'Entrega fixa adicionada à rota (mantida no catálogo para futuras rotas).',
+      });
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'error',
+        text: extractErrorMessage(err, 'Não foi possível adicionar a entrega fixa à rota.'),
+      });
+    },
+  });
+
   const removeStopMutation = useMutation({
     mutationFn: (stopId: string) => routeService.removeStop(id!, stopId),
     onSuccess: (updated) => {
@@ -552,6 +620,30 @@ export function RouteBuilderPage() {
     );
   }
 
+  function toggleFixedDeliverySelection(fixedDeliveryId: string) {
+    setSelectedFixedDeliveryIds((prev) =>
+      prev.includes(fixedDeliveryId)
+        ? prev.filter((item) => item !== fixedDeliveryId)
+        : [...prev, fixedDeliveryId]
+    );
+  }
+
+  function selectAllVisibleFixedDeliveries() {
+    const visibleIds = filteredFixedDeliveries.map((item) => item.id);
+    const allVisibleSelected =
+      visibleIds.length > 0 && visibleIds.every((itemId) => selectedFixedDeliveryIds.includes(itemId));
+
+    if (allVisibleSelected) {
+      setSelectedFixedDeliveryIds((prev) => prev.filter((itemId) => !visibleIds.includes(itemId)));
+      return;
+    }
+
+    setSelectedFixedDeliveryIds((prev) => {
+      const merged = Array.from(new Set([...prev, ...visibleIds]));
+      return merged.slice(0, 50);
+    });
+  }
+
   function toggleSourceStopSelection(stopId: string) {
     setSelectedSourceStopIds((prev) =>
       prev.includes(stopId) ? prev.filter((item) => item !== stopId) : [...prev, stopId]
@@ -633,7 +725,9 @@ export function RouteBuilderPage() {
     }
 
     const totalStopsCount =
-      (sourceRouteId ? selectedSourceStopIds.length : 0) + selectedDeliveryIds.length;
+      (sourceRouteId ? selectedSourceStopIds.length : 0) +
+      selectedFixedDeliveryIds.length +
+      selectedDeliveryIds.length;
     if (totalStopsCount > 50) {
       setFeedback({
         type: 'error',
@@ -654,7 +748,9 @@ export function RouteBuilderPage() {
   const autoGeneratedTitlePreview = `Rota ${formatDateBR(routeDate)}`;
   const sourceStops = sourceRouteDetail?.stops ?? [];
   const totalSelectedStopsCount =
-    (sourceRouteId ? selectedSourceStopIds.length : 0) + selectedDeliveryIds.length;
+    (sourceRouteId ? selectedSourceStopIds.length : 0) +
+    selectedFixedDeliveryIds.length +
+    selectedDeliveryIds.length;
 
   // ==================== MODO CRIAÇÃO (/app/rotas/nova) ====================
   if (isCreateMode) {
@@ -1051,6 +1147,132 @@ export function RouteBuilderPage() {
             </div>
           </section>
 
+          {/* Bloco de Entregas Fixas Reutilizáveis (Catálogo permanente de unidades — RN-020) */}
+          {(loadingFixedDeliveries || fixedDeliveries.length > 0) && (
+            <section className="surface-panel p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                  <MonoLabel dotColor={selectedFixedDeliveryIds.length > 0 ? 'green' : 'amber'}>
+                    {`ENTREGAS FIXAS REUTILIZÁVEIS (${selectedFixedDeliveryIds.length} DE ${fixedDeliveries.length} SELECIONADA${
+                      selectedFixedDeliveryIds.length === 1 ? '' : 'S'
+                    })`}
+                  </MonoLabel>
+                  <p className="mt-1 text-xs text-[var(--fg-muted)]">
+                    Selecione as unidades fixas que serão atendidas hoje. Elas nunca somem após o
+                    encerramento da rota e ficam sempre disponíveis para montar os próximos dias da
+                    semana.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {fixedDeliveryRegions.length > 0 && (
+                    <select
+                      aria-label="Filtrar entregas fixas por região"
+                      value={fixedDeliveryRegion}
+                      onChange={(e) => setFixedDeliveryRegion(e.target.value)}
+                      className="h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-xs font-mono-tech text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+                    >
+                      <option value="">{`Todas as regiões (${fixedDeliveries.length})`}</option>
+                      {fixedDeliveryRegions.map((reg) => (
+                        <option key={reg.name} value={reg.name}>
+                          {`${reg.name} (${reg.count})`}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <input
+                    type="text"
+                    value={fixedDeliverySearch}
+                    onChange={(e) => setFixedDeliverySearch(e.target.value)}
+                    placeholder="Buscar unidade ou região..."
+                    aria-label="Filtrar entregas fixas"
+                    className="h-[38px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+                  />
+
+                  {filteredFixedDeliveries.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="compact"
+                      onClick={selectAllVisibleFixedDeliveries}
+                    >
+                      {filteredFixedDeliveries.every((item) =>
+                        selectedFixedDeliveryIds.includes(item.id)
+                      )
+                        ? 'Desmarcar visíveis'
+                        : fixedDeliveryRegion
+                          ? 'Selecionar região'
+                          : 'Selecionar visíveis'}
+                    </Button>
+                  )}
+
+                  {selectedFixedDeliveryIds.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="compact"
+                      onClick={() => setSelectedFixedDeliveryIds([])}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Limpar fixas
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {loadingFixedDeliveries ? (
+                <p className="py-6 font-mono-tech text-xs text-[var(--fg-muted)]">
+                  CARREGANDO ENTREGAS FIXAS...
+                </p>
+              ) : filteredFixedDeliveries.length === 0 ? (
+                <div className="surface-inset p-5 text-center text-xs text-[var(--fg-muted)]">
+                  Nenhuma entrega fixa encontrada para o filtro informado.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-[380px] overflow-y-auto modal-scroll pr-1.5">
+                  {filteredFixedDeliveries.map((item) => {
+                    const checked = selectedFixedDeliveryIds.includes(item.id);
+                    return (
+                      <label
+                        key={item.id}
+                        className={`p-3 rounded-[8px] flex items-start gap-3 cursor-pointer transition-all ${
+                          checked
+                            ? 'surface-card bg-[var(--bg-surface-elevated)] ring-1 ring-[var(--fg-primary)]/45'
+                            : 'surface-card-interactive'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleFixedDeliverySelection(item.id)}
+                          className="mt-1 w-4 h-4 accent-[#f9f4eb]"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-semibold">{item.recipientName}</span>
+                            {item.region && (
+                              <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
+                                {item.region}
+                              </span>
+                            )}
+                            {!item.geocoded && (
+                              <span className="font-mono-tech text-[10px] inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[#c98a1a]/14 text-[#e0a236]">
+                                <MapPinOff className="w-3 h-3" />
+                                A CONFIRMAR
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-xs text-[var(--fg-muted)]">{item.addressText}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
           <section className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -1165,16 +1387,42 @@ export function RouteBuilderPage() {
             <p className="font-mono-tech text-[11px] text-[var(--fg-muted)] tabular-nums">
               {totalSelectedStopsCount > 0
                 ? `${totalSelectedStopsCount} PARADA${totalSelectedStopsCount === 1 ? '' : 'S'} NA NOVA ROTA${
-                    sourceRouteId && selectedSourceStopIds.length > 0
-                      ? ` (${selectedSourceStopIds.length} REUTILIZADA${
-                          selectedSourceStopIds.length === 1 ? '' : 'S'
-                        }${
+                    [
+                      sourceRouteId && selectedSourceStopIds.length > 0
+                        ? `${selectedSourceStopIds.length} REUTILIZADA${
+                            selectedSourceStopIds.length === 1 ? '' : 'S'
+                          }`
+                        : null,
+                      selectedFixedDeliveryIds.length > 0
+                        ? `${selectedFixedDeliveryIds.length} FIXA${
+                            selectedFixedDeliveryIds.length === 1 ? '' : 'S'
+                          }`
+                        : null,
+                      selectedDeliveryIds.length > 0
+                        ? `${selectedDeliveryIds.length} AVULSA${
+                            selectedDeliveryIds.length === 1 ? '' : 'S'
+                          }`
+                        : null,
+                    ].filter(Boolean).length > 0
+                      ? ` (${[
+                          sourceRouteId && selectedSourceStopIds.length > 0
+                            ? `${selectedSourceStopIds.length} REUTILIZADA${
+                                selectedSourceStopIds.length === 1 ? '' : 'S'
+                              }`
+                            : null,
+                          selectedFixedDeliveryIds.length > 0
+                            ? `${selectedFixedDeliveryIds.length} FIXA${
+                                selectedFixedDeliveryIds.length === 1 ? '' : 'S'
+                              }`
+                            : null,
                           selectedDeliveryIds.length > 0
-                            ? ` + ${selectedDeliveryIds.length} AVULSA${
+                            ? `${selectedDeliveryIds.length} AVULSA${
                                 selectedDeliveryIds.length === 1 ? '' : 'S'
                               }`
-                            : ''
-                        })`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' + ')})`
                       : ''
                   }`
                 : 'RASCUNHO VAZIO (VOCÊ PODE INCLUIR PARADAS DEPOIS)'}
@@ -1848,12 +2096,12 @@ export function RouteBuilderPage() {
         </div>
       )}
 
-      {/* Modal: Adicionar Entrega Disponível (Rascunho ou Rota Ativa — RF-008 / RF-011) */}
+      {/* Modal: Adicionar Entrega Disponível ou Fixa (Rascunho ou Rota Ativa — RF-008 / RF-011 / RN-020) */}
       <Modal
         open={addStopModalOpen}
         onClose={() => setAddStopModalOpen(false)}
         title={isActiveRoute ? 'Incluir Entrega na Rota Ativa' : 'Adicionar Entrega à Rota'}
-        tag={isActiveRoute ? 'IMPREVISTO • ENTREGA URGENTE' : 'ENTREGAS LIVRES'}
+        tag={isActiveRoute ? 'IMPREVISTO • ENTREGA URGENTE' : 'ENTREGAS FIXAS E LIVRES'}
         footer={
           <div className="flex justify-end">
             <Button
@@ -1875,15 +2123,102 @@ export function RouteBuilderPage() {
               reordená-la em seguida.
             </p>
           )}
-          <input
-            type="text"
-            value={modalDeliverySearch}
-            onChange={(e) => setModalDeliverySearch(e.target.value)}
-            placeholder="Buscar destinatário, endereço ou pedido..."
-            className="w-full h-[42px] px-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
-          />
 
-          {loadingDeliveries ? (
+          {fixedDeliveries.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setModalStopTab('fixed')}
+                className={`font-mono-tech h-[34px] px-3 rounded-[4px] text-[11px] cursor-pointer transition-colors ${
+                  effectiveModalStopTab === 'fixed'
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                    : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                }`}
+              >
+                {`ENTREGAS FIXAS (${fixedDeliveries.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalStopTab('available')}
+                className={`font-mono-tech h-[34px] px-3 rounded-[4px] text-[11px] cursor-pointer transition-colors ${
+                  effectiveModalStopTab === 'available'
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                    : 'bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                }`}
+              >
+                {`AVULSAS LIVRES (${availableDeliveries.length})`}
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={modalDeliverySearch}
+              onChange={(e) => setModalDeliverySearch(e.target.value)}
+              placeholder={
+                effectiveModalStopTab === 'fixed'
+                  ? 'Buscar unidade fixa, região ou endereço...'
+                  : 'Buscar destinatário, endereço ou pedido...'
+              }
+              className="flex-1 h-[42px] px-3.5 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-[var(--fg-primary)] text-sm focus:outline-none focus:border-[var(--fg-primary)]"
+            />
+            {effectiveModalStopTab === 'fixed' && fixedDeliveryRegions.length > 0 && (
+              <select
+                aria-label="Filtrar região no modal"
+                value={modalFixedRegion}
+                onChange={(e) => setModalFixedRegion(e.target.value)}
+                className="h-[42px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-xs font-mono-tech text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+              >
+                <option value="">Todas as regiões</option>
+                {fixedDeliveryRegions.map((reg) => (
+                  <option key={reg.name} value={reg.name}>
+                    {`${reg.name} (${reg.count})`}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {effectiveModalStopTab === 'fixed' ? (
+            loadingFixedDeliveries ? (
+              <p className="py-6 font-mono-tech text-xs text-[var(--fg-muted)]">CARREGANDO...</p>
+            ) : filteredFixedDeliveries.length === 0 ? (
+              <p className="py-6 text-sm text-[var(--fg-muted)] text-center">
+                Nenhuma entrega fixa encontrada para o filtro informado.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-[340px] overflow-y-auto modal-scroll pr-1.5">
+                {filteredFixedDeliveries.map((f) => (
+                  <div
+                    key={f.id}
+                    className="surface-inset p-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-semibold truncate">{f.recipientName}</p>
+                        {f.region && (
+                          <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
+                            {f.region}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[var(--fg-muted)] truncate">{f.addressText}</p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="compact"
+                      disabled={addFixedStopMutation.isPending}
+                      onClick={() => addFixedStopMutation.mutate(f.id)}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Incluir
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : loadingDeliveries ? (
             <p className="py-6 font-mono-tech text-xs text-[var(--fg-muted)]">CARREGANDO...</p>
           ) : filteredAvailableDeliveries.length === 0 ? (
             <p className="py-6 text-sm text-[var(--fg-muted)] text-center">

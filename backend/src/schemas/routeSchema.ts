@@ -63,6 +63,11 @@ export const createRouteSchema = z.object({
     .max(50, 'Uma rota pode conter no máximo 50 paradas no MVP.')
     .default([])
     .transform((ids) => Array.from(new Set(ids))),
+  fixedDeliveryIds: z
+    .array(z.string().trim().min(1))
+    .max(50, 'Uma rota pode conter no máximo 50 paradas no MVP.')
+    .default([])
+    .transform((ids) => Array.from(new Set(ids))),
   sourceRouteId: optionalTrimmedString(80),
   sourceStopIds: z
     .array(z.string().trim().min(1))
@@ -116,12 +121,14 @@ export const updateRouteNotesSchema = z.object({
     .transform((v) => (v === null || v === '' ? null : v)),
 });
 
-export const addRouteStopSchema = z.object({
-  deliveryId: z
-    .string({ required_error: 'Entrega é obrigatória.' })
-    .trim()
-    .min(1, 'Entrega é obrigatória.'),
-});
+export const addRouteStopSchema = z
+  .object({
+    deliveryId: z.string().trim().min(1).optional(),
+    fixedDeliveryId: z.string().trim().min(1).optional(),
+  })
+  .refine((data) => Boolean(data.deliveryId) !== Boolean(data.fixedDeliveryId), {
+    message: 'Informe uma entrega avulsa ou uma entrega fixa para adicionar à rota.',
+  });
 
 export const reorderRouteStopsSchema = z.object({
   orderedStopIds: z

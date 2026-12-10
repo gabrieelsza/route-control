@@ -442,6 +442,72 @@ export interface DeleteDeliveryResponse {
   delivery?: DeliveryItem;
 }
 
+export interface FixedDeliveryItem {
+  id: string;
+  tenantId: string;
+  recipientName: string;
+  region: string | null;
+  recipientPhone: string | null;
+  addressText: string;
+  lat: number | null;
+  lng: number | null;
+  geocoded: boolean;
+  orderCode: string | null;
+  isStandard: boolean;
+  productNotes: string | null;
+  notes: string | null;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FixedDeliveryRegionCount {
+  name: string;
+  count: number;
+}
+
+export interface FixedDeliveriesListResponse {
+  items: FixedDeliveryItem[];
+  total: number;
+  totalAll: number;
+  activeCount: number;
+  regions: FixedDeliveryRegionCount[];
+}
+
+export interface CreateFixedDeliveryPayload {
+  recipientName: string;
+  region?: string | null;
+  addressText: string;
+  recipientPhone?: string | null;
+  orderCode?: string | null;
+  isStandard?: boolean;
+  productNotes?: string | null;
+  notes?: string | null;
+  active?: boolean;
+}
+
+export interface UpdateFixedDeliveryPayload {
+  recipientName?: string;
+  region?: string | null;
+  addressText?: string;
+  recipientPhone?: string | null;
+  orderCode?: string | null;
+  isStandard?: boolean;
+  productNotes?: string | null;
+  notes?: string | null;
+  active?: boolean;
+}
+
+export interface FixedDeliveryMutationResponse {
+  fixedDelivery: FixedDeliveryItem;
+  geocode?: GeocodeFeedback;
+}
+
+export interface DeleteFixedDeliveryResponse {
+  action: 'DELETED';
+  id: string;
+}
+
 export interface ValidatedImportRow {
   rowNumber: number;
   valid: boolean;
@@ -624,6 +690,7 @@ export interface CreateRoutePayload {
   routeDate: string;
   driverId: string;
   deliveryIds: string[];
+  fixedDeliveryIds?: string[];
   sourceRouteId?: string;
   sourceStopIds?: string[];
   originAddress?: string;

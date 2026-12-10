@@ -1,13 +1,18 @@
 import type {
   CreateDeliveryPayload,
+  CreateFixedDeliveryPayload,
   DeleteDeliveryResponse,
+  DeleteFixedDeliveryResponse,
   DeliveriesListResponse,
   DeliveryMutationResponse,
   DeliveryStatus,
+  FixedDeliveriesListResponse,
+  FixedDeliveryMutationResponse,
   ImportConfirmResponse,
   ImportConfirmRowPayload,
   ImportValidateResponse,
   UpdateDeliveryPayload,
+  UpdateFixedDeliveryPayload,
 } from '../types/api';
 import { apiRequest, getApiBaseUrl } from './apiClient';
 
@@ -17,6 +22,12 @@ export interface ListDeliveriesParams {
   dateFrom?: string;
   dateTo?: string;
   availableOnly?: boolean;
+}
+
+export interface ListFixedDeliveriesParams {
+  search?: string;
+  region?: string;
+  activeOnly?: boolean;
 }
 
 export const deliveryService = {
@@ -54,6 +65,35 @@ export const deliveryService = {
   reopenDelivery(id: string) {
     return apiRequest<DeliveryMutationResponse>(`/deliveries/${id}/reopen`, {
       method: 'POST',
+    });
+  },
+
+  listFixedDeliveries(params?: ListFixedDeliveriesParams) {
+    const searchParams = new URLSearchParams();
+    if (params?.search?.trim()) searchParams.set('search', params.search.trim());
+    if (params?.region?.trim()) searchParams.set('region', params.region.trim());
+    if (params?.activeOnly) searchParams.set('activeOnly', 'true');
+    const qs = searchParams.toString();
+    return apiRequest<FixedDeliveriesListResponse>(`/fixed-deliveries${qs ? `?${qs}` : ''}`);
+  },
+
+  createFixedDelivery(payload: CreateFixedDeliveryPayload) {
+    return apiRequest<FixedDeliveryMutationResponse>('/fixed-deliveries', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateFixedDelivery(id: string, payload: UpdateFixedDeliveryPayload) {
+    return apiRequest<FixedDeliveryMutationResponse>(`/fixed-deliveries/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteFixedDelivery(id: string) {
+    return apiRequest<DeleteFixedDeliveryResponse>(`/fixed-deliveries/${id}`, {
+      method: 'DELETE',
     });
   },
 

@@ -2,15 +2,17 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  BookmarkCheck,
   MapPin,
   Pencil,
   Plus,
   RotateCcw,
+  Route,
   Search,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/ErrorDisplay';
@@ -22,7 +24,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
 import { ApiClientError } from '../../services/apiClient';
 import { deliveryService } from '../../services/deliveryService';
-import type { DeliveryItem, DeliveryStatus } from '../../types/api';
+import type { DeliveryItem, DeliveryStatus, FixedDeliveryItem } from '../../types/api';
 import { MANAGER_NAV_ITEMS } from './managerNav';
 
 type StatusTab = 'ALL' | DeliveryStatus;
@@ -44,6 +46,26 @@ function formatDateBr(iso: string): string {
 export function DeliveriesPage() {
   const queryClient = useQueryClient();
   const { user, tenant } = useAuth();
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') === 'fixas' ? 'fixed' : null;
+
+  // Alternância entre Carteira do Dia e Catálogo de Entregas Fixas Reutilizáveis (RN-020)
+  const [viewMode, setViewMode] = useState<'deliveries' | 'fixed' | null>(initialTab);
+  const [fixedSearch, setFixedSearch] = useState('');
+  const [fixedRegion, setFixedRegion] = useState('');
+
+  // Modal Criar / Editar / Excluir Entrega Fixa
+  const [fixedCreateOpen, setFixedCreateOpen] = useState(false);
+  const [fixedName, setFixedName] = useState('');
+  const [fixedRegionInput, setFixedRegionInput] = useState('');
+  const [fixedAddress, setFixedAddress] = useState('');
+  const [fixedPhone, setFixedPhone] = useState('');
+  const [fixedOrderCode, setFixedOrderCode] = useState('');
+  const [fixedProductNotes, setFixedProductNotes] = useState('');
+  const [fixedNotes, setFixedNotes] = useState('');
+  const [fixedFormError, setFixedFormError] = useState<string | null>(null);
+  const [editingFixed, setEditingFixed] = useState<FixedDeliveryItem | null>(null);
+  const [deleteFixedTarget, setDeleteFixedTarget] = useState<FixedDeliveryItem | null>(null);
 
   // Filtros RF-007
   const [statusTab, setStatusTab] = useState<StatusTab>('ALL');
@@ -94,6 +116,110 @@ export function DeliveriesPage() {
         dateTo: dateTo || undefined,
         availableOnly: availableOnly || undefined,
       }),
+  });
+
+  const {
+    data: fixedData,
+    isLoading: loadingFixed,
+    isError: isFixedError,
+    error: fixedError,
+    isFetching: fetchingFixed,
+    refetch: refetchFixed,
+  } = useQuery({
+    queryKey: ['fixed-deliveries', { search: fixedSearch, region: fixedRegion }],
+    queryFn: async () =>
+      (await deliveryService.listFixedDeliveries?.({
+        search: fixedSearch || undefined,
+        region: fixedRegion || undefined,
+      })) ?? {
+        items: [],
+        total: 0,
+        totalAll: 0,
+        activeCount: 0,
+        regions: [],
+      },
+  });
+
+  const createFixedMutation = useMutation({
+    mutationFn: () =>
+      deliveryService.createFixedDelivery({
+        recipientName: fixedName,
+        region: fixedRegionInput.trim() || null,
+        addressText: fixedAddress,
+        recipientPhone: fixedPhone.trim() || null,
+        orderCode: fixedOrderCode.trim() || null,
+        isStandard: true,
+        productNotes: fixedProductNotes.trim() || null,
+        notes: fixedNotes.trim() || null,
+      }),
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ['fixed-deliveries'] });
+      setFixedCreateOpen(false);
+      resetFixedForm();
+      setViewMode('fixed');
+      setFeedback({
+        type: res.geocode?.warning ? 'warning' : 'success',
+        text: res.geocode?.warning
+          ? `Entrega fixa "${res.fixedDelivery.recipientName}" cadastrada. ${res.geocode.warning}`
+          : `Entrega fixa "${res.fixedDelivery.recipientName}" salva no catálogo reutilizável.`,
+      });
+    },
+    onError: (err) => {
+      setFixedFormError(
+        err instanceof ApiClientError ? err.message : 'Não foi possível salvar a entrega fixa.'
+      );
+    },
+  });
+
+  const updateFixedMutation = useMutation({
+    mutationFn: (id: string) =>
+      deliveryService.updateFixedDelivery(id, {
+        recipientName: fixedName,
+        region: fixedRegionInput.trim() || null,
+        addressText: fixedAddress,
+        recipientPhone: fixedPhone.trim() || null,
+        orderCode: fixedOrderCode.trim() || null,
+        productNotes: fixedProductNotes.trim() || null,
+        notes: fixedNotes.trim() || null,
+      }),
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ['fixed-deliveries'] });
+      setEditingFixed(null);
+      resetFixedForm();
+      setFeedback({
+        type: res.geocode?.warning ? 'warning' : 'success',
+        text: res.geocode?.warning
+          ? `Entrega fixa atualizada. ${res.geocode.warning}`
+          : `Entrega fixa "${res.fixedDelivery.recipientName}" atualizada com sucesso.`,
+      });
+    },
+    onError: (err) => {
+      setFixedFormError(
+        err instanceof ApiClientError ? err.message : 'Não foi possível atualizar a entrega fixa.'
+      );
+    },
+  });
+
+  const deleteFixedMutation = useMutation({
+    mutationFn: (id: string) => deliveryService.deleteFixedDelivery(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['fixed-deliveries'] });
+      setDeleteFixedTarget(null);
+      setFeedback({
+        type: 'success',
+        text: 'Entrega fixa removida do catálogo reutilizável (rotas já realizadas não foram alteradas).',
+      });
+    },
+    onError: (err) => {
+      setDeleteFixedTarget(null);
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Não foi possível excluir a entrega fixa.',
+      });
+    },
   });
 
   const createMutation = useMutation({
@@ -229,6 +355,39 @@ export function DeliveriesPage() {
     setCreateError(null);
   }
 
+  function resetFixedForm() {
+    setFixedName('');
+    setFixedRegionInput('');
+    setFixedAddress('');
+    setFixedPhone('');
+    setFixedOrderCode('');
+    setFixedProductNotes('');
+    setFixedNotes('');
+    setFixedFormError(null);
+  }
+
+  function openEditFixedModal(item: FixedDeliveryItem) {
+    setEditingFixed(item);
+    setFixedName(item.recipientName);
+    setFixedRegionInput(item.region ?? '');
+    setFixedAddress(item.addressText);
+    setFixedPhone(item.recipientPhone ?? '');
+    setFixedOrderCode(item.orderCode ?? '');
+    setFixedProductNotes(item.productNotes ?? '');
+    setFixedNotes(item.notes ?? '');
+    setFixedFormError(null);
+  }
+
+  function handleFixedSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFixedFormError(null);
+    if (editingFixed) {
+      updateFixedMutation.mutate(editingFixed.id);
+    } else {
+      createFixedMutation.mutate();
+    }
+  }
+
   function openEditModal(item: DeliveryItem) {
     setEditingDelivery(item);
     setEditRecipientName(item.recipientName);
@@ -264,8 +423,15 @@ export function DeliveriesPage() {
 
   const deliveries = data?.items ?? [];
   const counts = data?.counts;
+  const fixedDeliveries = fixedData?.items ?? [];
+  const fixedRegions = fixedData?.regions ?? [];
+  const fixedTotalAll = fixedData?.totalAll ?? 0;
   const hasActiveFilters =
     statusTab !== 'ALL' || Boolean(search.trim()) || Boolean(dateFrom) || Boolean(dateTo) || availableOnly;
+
+  const effectiveViewMode: 'deliveries' | 'fixed' =
+    viewMode ??
+    ((counts?.all ?? 0) === 0 && fixedTotalAll > 0 && !hasActiveFilters ? 'fixed' : 'deliveries');
 
   const tabs: Array<{ key: StatusTab; label: string; count?: number }> = [
     { key: 'ALL', label: 'TODAS', count: counts?.all },
@@ -292,18 +458,76 @@ export function DeliveriesPage() {
             <Upload className="w-4 h-4" />
             Importar Planilha
           </Link>
-          <Button
-            onClick={() => {
-              resetCreateForm();
-              setCreateOpen(true);
-            }}
-          >
-            <Plus className="w-4 h-4" />
-            Nova Entrega
-          </Button>
+          {effectiveViewMode === 'fixed' ? (
+            <>
+              <Link
+                to="/app/rotas/nova"
+                className="font-mono-tech inline-flex items-center justify-center gap-2 rounded-[4px] h-[50px] px-5 text-[11px] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] border border-[var(--border-subtle)] text-[var(--fg-primary)] hover:bg-[var(--bg-surface-elevated)] transition-colors"
+              >
+                <Route className="w-4 h-4" />
+                Montar Rota
+              </Link>
+              <Button
+                onClick={() => {
+                  resetFixedForm();
+                  setEditingFixed(null);
+                  setFixedCreateOpen(true);
+                }}
+              >
+                <Plus className="w-4 h-4" />
+                Nova Entrega Fixa
+              </Button>
+            </>
+          ) : (
+            <Button
+              onClick={() => {
+                resetCreateForm();
+                setCreateOpen(true);
+              }}
+            >
+              <Plus className="w-4 h-4" />
+              Nova Entrega
+            </Button>
+          )}
         </div>
       }
     >
+      {/* Alternador entre Entregas Fixas Reutilizáveis e Entregas do Dia */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setViewMode('fixed')}
+            className={`font-mono-tech text-[11px] h-[38px] px-4 rounded-[4px] inline-flex items-center gap-2 cursor-pointer transition-colors tabular-nums ${
+              effectiveViewMode === 'fixed'
+                ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                : 'bg-[var(--bg-surface)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] border border-[var(--border-subtle)]'
+            }`}
+          >
+            <BookmarkCheck className="w-3.5 h-3.5" />
+            {`ENTREGAS FIXAS (${fixedTotalAll})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('deliveries')}
+            className={`font-mono-tech text-[11px] h-[38px] px-4 rounded-[4px] inline-flex items-center gap-2 cursor-pointer transition-colors tabular-nums ${
+              effectiveViewMode === 'deliveries'
+                ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-semibold'
+                : 'bg-[var(--bg-surface)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] border border-[var(--border-subtle)]'
+            }`}
+          >
+            {`ENTREGAS DO DIA / AVULSAS (${counts?.all ?? 0})`}
+          </button>
+        </div>
+
+        {effectiveViewMode === 'fixed' && (
+          <p className="text-xs text-[var(--fg-muted)]">
+            Unidades fixas ficam salvas permanentemente para selecionar ao montar qualquer rota da
+            semana.
+          </p>
+        )}
+      </div>
+
       {feedback && (
         <div
           role="status"
@@ -326,8 +550,154 @@ export function DeliveriesPage() {
         </div>
       )}
 
-      {/* Barra de Status e Filtros Combinados em painel elevado (RF-007) */}
-      <section className="surface-panel p-4 mb-6 space-y-3.5">
+      {effectiveViewMode === 'fixed' ? (
+        <>
+          <section className="surface-panel p-4 mb-6 space-y-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+              <div className="md:col-span-6 relative">
+                <Search className="w-4 h-4 text-[var(--fg-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={fixedSearch}
+                  onChange={(e) => setFixedSearch(e.target.value)}
+                  placeholder="Buscar unidade Sabin, região ou endereço..."
+                  aria-label="Buscar entregas fixas"
+                  className="w-full h-[40px] pl-9 pr-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-sm text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+                />
+              </div>
+
+              <div className="md:col-span-4">
+                <select
+                  aria-label="Filtrar entregas fixas por região"
+                  value={fixedRegion}
+                  onChange={(e) => setFixedRegion(e.target.value)}
+                  className="w-full h-[40px] px-3 rounded-[4px] border border-[var(--border-rule)] bg-[var(--input-bg)] text-xs font-mono-tech text-[var(--fg-primary)] focus:outline-none focus:border-[var(--fg-primary)]"
+                >
+                  <option value="">{`TODAS AS REGIÕES (${fixedTotalAll})`}</option>
+                  {fixedRegions.map((r) => (
+                    <option key={r.name} value={r.name}>
+                      {`${r.name.toUpperCase()} (${r.count})`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2 flex items-center justify-end gap-2">
+                {(fixedSearch || fixedRegion) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFixedSearch('');
+                      setFixedRegion('');
+                    }}
+                    className="font-mono-tech text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] underline cursor-pointer"
+                  >
+                    LIMPAR
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {(loadingFixed || (isFixedError && fetchingFixed)) && (
+            <LoadingState
+              label="CARREGANDO ENTREGAS FIXAS..."
+              description="Carregando catálogo reutilizável de unidades e endereços."
+            />
+          )}
+
+          {isFixedError && !fetchingFixed && (
+            <ErrorState error={fixedError} onRetry={() => refetchFixed()} isRetrying={fetchingFixed} />
+          )}
+
+          {!loadingFixed && !isFixedError && fixedDeliveries.length === 0 && (
+            <div className="surface-panel p-8 text-center">
+              <p className="font-bold text-base">Nenhuma entrega fixa encontrada</p>
+              <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
+                {fixedSearch || fixedRegion
+                  ? 'Ajuste a busca ou região para visualizar as unidades cadastradas.'
+                  : 'Cadastre unidades fixas recorrentes para reutilizá-las facilmente em Nova Rota.'}
+              </p>
+            </div>
+          )}
+
+          {!loadingFixed && !isFixedError && fixedDeliveries.length > 0 && (
+            <div className="space-y-2.5">
+              {fixedDeliveries.map((item) => (
+                <div
+                  key={item.id}
+                  className="surface-card-interactive p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-base truncate">{item.recipientName}</p>
+                      {item.region && (
+                        <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-primary)]">
+                          {item.region}
+                        </span>
+                      )}
+                      {item.orderCode && (
+                        <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--bg-surface-subtle)] text-[var(--fg-muted)]">
+                          {item.orderCode}
+                        </span>
+                      )}
+                      <span
+                        className={`font-mono-tech inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] ${
+                          item.geocoded
+                            ? 'bg-[#2f7d4c]/14 text-[#4caf71]'
+                            : 'bg-[#c98a1a]/14 text-[#e0a236]'
+                        }`}
+                        title={
+                          item.geocoded
+                            ? `Coordenadas: ${item.lat?.toFixed(4)}, ${item.lng?.toFixed(4)}`
+                            : 'Endereço aguardando confirmação / coordenadas'
+                        }
+                      >
+                        <MapPin className="w-3 h-3" />
+                        {item.geocoded ? 'MAPA OK' : 'A CONFIRMAR'}
+                      </span>
+                    </div>
+
+                    <p className="text-sm text-[var(--fg-primary)] mt-1.5 leading-[1.4]">
+                      {item.addressText}
+                    </p>
+
+                    {(item.productNotes || item.notes || item.recipientPhone) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--fg-muted)]">
+                        {item.recipientPhone && <span>Tel: {item.recipientPhone}</span>}
+                        {item.productNotes && <span>Produto: {item.productNotes}</span>}
+                        {item.notes && <span>Obs: {item.notes}</span>}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      variant="outline"
+                      size="compact"
+                      onClick={() => openEditFixedModal(item)}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Editar
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="compact"
+                      onClick={() => setDeleteFixedTarget(item)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Excluir
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {/* Barra de Status e Filtros Combinados em painel elevado (RF-007) */}
+          <section className="surface-panel p-4 mb-6 space-y-3.5">
         <div className="flex flex-wrap items-center gap-2">
           {tabs.map((tab) => (
             <button
@@ -587,6 +957,158 @@ export function DeliveriesPage() {
           })}
         </div>
       )}
+        </>
+      )}
+
+      {/* Modal Criar / Editar Entrega Fixa (RN-020) */}
+      <Modal
+        open={fixedCreateOpen || Boolean(editingFixed)}
+        onClose={() => {
+          setFixedCreateOpen(false);
+          setEditingFixed(null);
+        }}
+        tag="CATÁLOGO REUTILIZÁVEL"
+        title={editingFixed ? 'EDITAR ENTREGA FIXA' : 'NOVA ENTREGA FIXA'}
+      >
+        <form onSubmit={handleFixedSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field
+              id="fixed-delivery-name"
+              label="UNIDADE / DESTINATÁRIO *"
+              required
+              value={fixedName}
+              onChange={(e) => setFixedName(e.target.value)}
+              placeholder="Ex.: Sabin — Centro Clínico Sul"
+            />
+            <Field
+              id="fixed-delivery-region"
+              label="REGIÃO / CIDADE (OPCIONAL)"
+              value={fixedRegionInput}
+              onChange={(e) => setFixedRegionInput(e.target.value)}
+              placeholder="Ex.: Asa Sul, Taguatinga, Luziânia (GO)"
+            />
+          </div>
+
+          <Field
+            id="fixed-delivery-address"
+            label="ENDEREÇO COMPLETO *"
+            required
+            value={fixedAddress}
+            onChange={(e) => setFixedAddress(e.target.value)}
+            placeholder="Ex.: SHLS 716, Conjunto L, Bloco 2 - Asa Sul, Brasília - DF"
+            hint="Ao salvar ou atualizar o endereço, as coordenadas para mapa e otimização são atualizadas automaticamente."
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field
+              id="fixed-delivery-phone"
+              label="TELEFONE (OPCIONAL)"
+              value={fixedPhone}
+              onChange={(e) => setFixedPhone(e.target.value)}
+              placeholder="(61) 3329-8000"
+            />
+            <Field
+              id="fixed-delivery-order"
+              label="CÓDIGO PADRÃO (OPCIONAL)"
+              value={fixedOrderCode}
+              onChange={(e) => setFixedOrderCode(e.target.value)}
+              placeholder="Ex.: SAB-AS-01"
+            />
+          </div>
+
+          <Field
+            id="fixed-delivery-product-notes"
+            label="OBSERVAÇÕES SOBRE O PRODUTO (OPCIONAL)"
+            value={fixedProductNotes}
+            onChange={(e) => setFixedProductNotes(e.target.value)}
+            placeholder="Deixe vazio para manter sigilo sobre o conteúdo"
+          />
+
+          <Field
+            id="fixed-delivery-notes"
+            label="OBSERVAÇÕES GERAIS (OPCIONAL)"
+            value={fixedNotes}
+            onChange={(e) => setFixedNotes(e.target.value)}
+            placeholder="Ex.: Referência de acesso ou horário da recepção"
+          />
+
+          {fixedFormError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[6px] bg-[#ff0000]/12 text-sm text-[#ff3b30]"
+            >
+              {fixedFormError}
+            </div>
+          )}
+
+          <div className="pt-2 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              onClick={() => {
+                setFixedCreateOpen(false);
+                setEditingFixed(null);
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              size="compact"
+              disabled={createFixedMutation.isPending || updateFixedMutation.isPending}
+            >
+              {createFixedMutation.isPending || updateFixedMutation.isPending
+                ? 'Salvando...'
+                : editingFixed
+                  ? 'Salvar Alterações'
+                  : 'Salvar Entrega Fixa'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Confirmar Exclusão de Entrega Fixa */}
+      <Modal
+        open={Boolean(deleteFixedTarget)}
+        onClose={() => setDeleteFixedTarget(null)}
+        tag="CONFIRMAÇÃO"
+        title="EXCLUIR ENTREGA FIXA"
+      >
+        {deleteFixedTarget && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-[#c98a1a] shrink-0 mt-0.5" />
+              <p className="text-sm text-[var(--fg-muted)] leading-[1.5]">
+                Deseja remover{' '}
+                <strong className="text-[var(--fg-primary)]">
+                  {deleteFixedTarget.recipientName}
+                </strong>{' '}
+                do catálogo de entregas fixas? Rotas já realizadas no histórico permanecem intactas.
+              </p>
+            </div>
+            <div className="pt-2 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="compact"
+                onClick={() => setDeleteFixedTarget(null)}
+              >
+                Voltar
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="compact"
+                disabled={deleteFixedMutation.isPending}
+                onClick={() => deleteFixedMutation.mutate(deleteFixedTarget.id)}
+              >
+                {deleteFixedMutation.isPending ? 'Excluindo...' : 'Confirmar Exclusão'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Modal Nova Entrega (RF-005 / RN-004) */}
       <Modal
