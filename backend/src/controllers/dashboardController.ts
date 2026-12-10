@@ -13,6 +13,13 @@ export const dashboardController = {
     return reply.status(200).send(result);
   },
 
+  async getLiveMap(request: FastifyRequest, reply: FastifyReply) {
+    const tenantId = request.auth!.tenantId!;
+    const query = dashboardTodayQuerySchema.parse(request.query ?? {});
+    const result = await dashboardService.getLiveDeliveriesMap(tenantId, query.date);
+    return reply.status(200).send(result);
+  },
+
   async listHistoryRoutes(request: FastifyRequest, reply: FastifyReply) {
     const tenantId = request.auth!.tenantId!;
     const query = historyRoutesQuerySchema.parse(request.query ?? {});

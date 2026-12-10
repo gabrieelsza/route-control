@@ -10,9 +10,12 @@ import { DriversPage } from './DriversPage';
 import { HistoryPage } from './HistoryPage';
 import { RoutesPage } from './RoutesPage';
 
-// TRD §6: carrega Leaflet e @dnd-kit sob demanda apenas nas telas de planejamento de rota
+// TRD §6: carrega Leaflet e @dnd-kit sob demanda apenas nas telas com mapa/planejamento
 const RouteBuilderPage = lazy(() =>
   import('./RouteBuilderPage').then((m) => ({ default: m.RouteBuilderPage }))
+);
+const LiveDeliveriesMapPage = lazy(() =>
+  import('./LiveDeliveriesMapPage').then((m) => ({ default: m.LiveDeliveriesMapPage }))
 );
 
 function RouteLoadingFallback() {
@@ -26,11 +29,30 @@ function RouteLoadingFallback() {
   );
 }
 
+function LiveMapLoadingFallback() {
+  return (
+    <LoadingScreen
+      tag="ACOMPANHAMENTO EM TEMPO REAL"
+      title="CARREGANDO MAPA DO DIA"
+      description="Preparando o mapa único com todas as unidades de entrega do dia."
+      showAttempts={false}
+    />
+  );
+}
+
 export function ManagerWorkspace() {
   return (
     <LiveEventsProvider>
       <Routes>
         <Route index element={<DashboardPage />} />
+        <Route
+          path="mapa-entregas"
+          element={
+            <Suspense fallback={<LiveMapLoadingFallback />}>
+              <LiveDeliveriesMapPage />
+            </Suspense>
+          }
+        />
         <Route path="entregas" element={<DeliveriesPage />} />
         <Route path="entregas/importar" element={<DeliveryImportPage />} />
         <Route path="rotas" element={<RoutesPage />} />

@@ -20,7 +20,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:migrate:pg": "prisma migrate deploy --schema=prisma-pg/schema.prisma",
     "prisma:seed": "tsx prisma/seed.ts",
-    "prisma:seed:prod": "tsx prisma/seedProd.ts"
+    "prisma:seed:prod": "tsx prisma/seedProd.ts",
+    "prisma:seed:messias": "tsx prisma/syncMessiasSabin.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

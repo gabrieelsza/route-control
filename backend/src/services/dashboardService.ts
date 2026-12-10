@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import type { HistoryRoutesQuery } from '../schemas/dashboardSchema.js';
 import { AppError } from '../utils/errors.js';
+import { estimateRoadDistanceMeters } from '../utils/haversine.js';
 import { computeTrackingSignal, extractLatestStopExecutedAt } from './trackingService.js';
 
 function getTodayIsoDate(): string {
@@ -37,7 +38,25 @@ const ROUTE_STATUS_PRIORITY: Record<string, number> = {
   IN_PROGRESS: 0,
   PUBLISHED: 1,
   COMPLETED: 2,
+  DRAFT: 3,
 };
+
+function roundKm(meters: number): number {
+  return Math.round((meters / 1000) * 10) / 10;
+}
+
+function getDayBoundsUtc(dateStr: string): { start: Date; end: Date } {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const start = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);
+  const end = new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999);
+  return { start, end };
+}
+
+function toMapDeliveryStatus(rawStatus: string): 'COMPLETED' | 'PENDING' | 'ISSUE' {
+  if (rawStatus === 'COMPLETED') return 'COMPLETED';
+  if (rawStatus === 'FAILED') return 'ISSUE';
+  return 'PENDING';
+}
 
 export const dashboardService = {
   /**
@@ -344,6 +363,328 @@ export const dashboardService = {
       byDriver,
       activeRoutes,
       alerts,
+    };
+  },
+
+  /**
+   * Mapa único em tempo real de todas as unidades de entrega do dia:
+   * Retorna todas as entregas numeradas (rotas do dia + entregas avulsas criadas no dia),
+   * status normalizado (COMPLETED=verde, PENDING=amarelo, ISSUE=vermelho),
+   * descrição detalhada, distância em km (da base e do trecho) e dados da rota vinculada.
+   */
+  async getLiveDeliveriesMap(tenantId: string, requestedDate?: string) {
+    const date = requestedDate ?? getTodayIsoDate();
+    const { start: dayStart, end: dayEnd } = getDayBoundsUtc(date);
+
+    const [tenant, routes, unallocatedDeliveries] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: {
+          defaultOriginAddress: true,
+          defaultOriginLat: true,
+          defaultOriginLng: true,
+        },
+      }),
+      prisma.route.findMany({
+        where: {
+          tenantId,
+          routeDate: date,
+          status: { in: ['IN_PROGRESS', 'PUBLISHED', 'COMPLETED', 'DRAFT'] },
+        },
+        include: {
+          driver: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              vehicleInfo: true,
+              active: true,
+            },
+          },
+          stops: {
+            where: { status: { not: 'REMOVED' } },
+            orderBy: { sequenceOrder: 'asc' },
+            include: {
+              delivery: {
+                select: {
+                  id: true,
+                  recipientName: true,
+                  recipientPhone: true,
+                  addressText: true,
+                  lat: true,
+                  lng: true,
+                  orderCode: true,
+                  isStandard: true,
+                  productNotes: true,
+                  notes: true,
+                  status: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: [{ createdAt: 'asc' }],
+      }),
+      prisma.delivery.findMany({
+        where: {
+          tenantId,
+          currentRouteId: null,
+          status: { in: ['PENDING', 'FAILED'] },
+          createdAt: { gte: dayStart, lte: dayEnd },
+        },
+        orderBy: [{ createdAt: 'asc' }],
+        select: {
+          id: true,
+          recipientName: true,
+          recipientPhone: true,
+          addressText: true,
+          lat: true,
+          lng: true,
+          orderCode: true,
+          isStandard: true,
+          productNotes: true,
+          notes: true,
+          status: true,
+        },
+      }),
+    ]);
+
+    const sortedRoutes = [...routes].sort((a, b) => {
+      const pA = ROUTE_STATUS_PRIORITY[a.status] ?? 9;
+      const pB = ROUTE_STATUS_PRIORITY[b.status] ?? 9;
+      if (pA !== pB) return pA - pB;
+      return a.createdAt.getTime() - b.createdAt.getTime();
+    });
+
+    const basePoint =
+      tenant?.defaultOriginLat != null && tenant?.defaultOriginLng != null
+        ? { lat: tenant.defaultOriginLat, lng: tenant.defaultOriginLng }
+        : null;
+
+    const includedDeliveryIds = new Set<string>();
+    let mapNumber = 0;
+    let completedCount = 0;
+    let pendingCount = 0;
+    let issuesCount = 0;
+    let geocodedCount = 0;
+
+    type LiveMapDeliveryItem = {
+      id: string;
+      mapNumber: number;
+      deliveryId: string;
+      recipientName: string;
+      mapStatus: 'COMPLETED' | 'PENDING' | 'ISSUE';
+      rawStatus: string;
+      lat: number | null;
+      lng: number | null;
+      distanceKm: number | null;
+      legDistanceKm: number | null;
+      description: {
+        orderCode: string | null;
+        productNotes: string | null;
+        notes: string | null;
+        addressText: string;
+        recipientPhone: string | null;
+        isStandard: boolean;
+        failureReason: string | null;
+        executionNotes: string | null;
+        receiverName: string | null;
+        executedAt: Date | null;
+      };
+      route: {
+        id: string;
+        title: string;
+        status: string;
+        driverName: string;
+        vehicleInfo: string | null;
+        sequenceOrder: number;
+        totalStops: number;
+        estimatedDistanceKm: number | null;
+        estimatedDurationSeconds: number | null;
+      } | null;
+    };
+
+    const deliveries: LiveMapDeliveryItem[] = [];
+
+    const routeSummaries = sortedRoutes.map((route) => {
+      const routeOrigin =
+        route.originLat != null && route.originLng != null
+          ? { lat: route.originLat, lng: route.originLng }
+          : basePoint;
+
+      let prevPoint = routeOrigin;
+      const totalStops = route.stops.length;
+      const routeEstimatedKm =
+        route.estimatedDistanceMeters != null ? roundKm(route.estimatedDistanceMeters) : null;
+
+      const pathCoordinates: Array<{ lat: number; lng: number }> = [];
+      if (routeOrigin) {
+        pathCoordinates.push(routeOrigin);
+      }
+
+      for (const stop of route.stops) {
+        includedDeliveryIds.add(stop.delivery.id);
+        mapNumber += 1;
+
+        const mapStatus = toMapDeliveryStatus(stop.status);
+        if (mapStatus === 'COMPLETED') completedCount += 1;
+        else if (mapStatus === 'ISSUE') issuesCount += 1;
+        else pendingCount += 1;
+
+        const hasCoords = stop.delivery.lat != null && stop.delivery.lng != null;
+        if (hasCoords) {
+          geocodedCount += 1;
+          pathCoordinates.push({ lat: stop.delivery.lat!, lng: stop.delivery.lng! });
+        }
+
+        const currentPoint = hasCoords
+          ? { lat: stop.delivery.lat!, lng: stop.delivery.lng! }
+          : null;
+
+        const distanceKm =
+          currentPoint && routeOrigin
+            ? roundKm(estimateRoadDistanceMeters(routeOrigin, currentPoint))
+            : null;
+
+        const legDistanceKm =
+          currentPoint && prevPoint
+            ? roundKm(estimateRoadDistanceMeters(prevPoint, currentPoint))
+            : distanceKm;
+
+        if (currentPoint) {
+          prevPoint = currentPoint;
+        }
+
+        deliveries.push({
+          id: stop.id,
+          mapNumber,
+          deliveryId: stop.delivery.id,
+          recipientName: stop.delivery.recipientName,
+          mapStatus,
+          rawStatus: stop.status,
+          lat: stop.delivery.lat,
+          lng: stop.delivery.lng,
+          distanceKm,
+          legDistanceKm,
+          description: {
+            orderCode: stop.delivery.orderCode,
+            productNotes: stop.delivery.productNotes,
+            notes: stop.delivery.notes,
+            addressText: stop.delivery.addressText,
+            recipientPhone: stop.delivery.recipientPhone,
+            isStandard: stop.delivery.isStandard,
+            failureReason: stop.failureReason,
+            executionNotes: stop.executionNotes,
+            receiverName: stop.receiverName,
+            executedAt: stop.executedAt,
+          },
+          route: {
+            id: route.id,
+            title: route.title,
+            status: route.status,
+            driverName: route.driver.name,
+            vehicleInfo: route.driver.vehicleInfo,
+            sequenceOrder: stop.sequenceOrder,
+            totalStops,
+            estimatedDistanceKm: routeEstimatedKm,
+            estimatedDurationSeconds: route.estimatedDurationSeconds,
+          },
+        });
+      }
+
+      const lastLocation =
+        route.status === 'IN_PROGRESS' &&
+        route.trackingConsentStatus === 'GRANTED' &&
+        route.lastLocationLat != null &&
+        route.lastLocationLng != null
+          ? {
+              lat: route.lastLocationLat,
+              lng: route.lastLocationLng,
+              recordedAt: route.lastLocationAt,
+            }
+          : null;
+
+      return {
+        id: route.id,
+        title: route.title,
+        status: route.status,
+        driverName: route.driver.name,
+        vehicleInfo: route.driver.vehicleInfo,
+        totalStops,
+        estimatedDistanceKm: routeEstimatedKm,
+        originLat: route.originLat,
+        originLng: route.originLng,
+        lastLocation,
+        pathCoordinates,
+      };
+    });
+
+    for (const del of unallocatedDeliveries) {
+      if (includedDeliveryIds.has(del.id)) continue;
+      mapNumber += 1;
+
+      const mapStatus = toMapDeliveryStatus(del.status);
+      if (mapStatus === 'COMPLETED') completedCount += 1;
+      else if (mapStatus === 'ISSUE') issuesCount += 1;
+      else pendingCount += 1;
+
+      const hasCoords = del.lat != null && del.lng != null;
+      if (hasCoords) {
+        geocodedCount += 1;
+      }
+
+      const distanceKm =
+        hasCoords && basePoint
+          ? roundKm(estimateRoadDistanceMeters(basePoint, { lat: del.lat!, lng: del.lng! }))
+          : null;
+
+      deliveries.push({
+        id: `unallocated-${del.id}`,
+        mapNumber,
+        deliveryId: del.id,
+        recipientName: del.recipientName,
+        mapStatus,
+        rawStatus: del.status,
+        lat: del.lat,
+        lng: del.lng,
+        distanceKm,
+        legDistanceKm: distanceKm,
+        description: {
+          orderCode: del.orderCode,
+          productNotes: del.productNotes,
+          notes: del.notes,
+          addressText: del.addressText,
+          recipientPhone: del.recipientPhone,
+          isStandard: del.isStandard,
+          failureReason: null,
+          executionNotes: null,
+          receiverName: null,
+          executedAt: null,
+        },
+        route: null,
+      });
+    }
+
+    return {
+      date,
+      base: tenant
+        ? {
+            address: tenant.defaultOriginAddress,
+            lat: tenant.defaultOriginLat,
+            lng: tenant.defaultOriginLng,
+          }
+        : null,
+      summary: {
+        total: deliveries.length,
+        completed: completedCount,
+        pending: pendingCount,
+        issues: issuesCount,
+        geocodedCount,
+        ungeocodedCount: deliveries.length - geocodedCount,
+        routesCount: routeSummaries.length,
+      },
+      routes: routeSummaries,
+      deliveries,
     };
   },
 

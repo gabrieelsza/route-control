@@ -815,3 +815,83 @@ export interface HistoryRouteDetailResponse {
   stops: DashboardStopItem[];
   logs: HistoryStatusLogItem[];
 }
+
+export type LiveMapDeliveryStatus = 'COMPLETED' | 'PENDING' | 'ISSUE';
+
+export interface LiveMapDeliveryDescription {
+  orderCode: string | null;
+  productNotes: string | null;
+  notes: string | null;
+  addressText: string;
+  recipientPhone: string | null;
+  isStandard: boolean;
+  failureReason: FailureReasonCode | string | null;
+  executionNotes: string | null;
+  receiverName: string | null;
+  executedAt: string | null;
+}
+
+export interface LiveMapDeliveryRouteInfo {
+  id: string;
+  title: string;
+  status: RouteStatus | string;
+  driverName: string;
+  vehicleInfo: string | null;
+  sequenceOrder: number;
+  totalStops: number;
+  estimatedDistanceKm: number | null;
+  estimatedDurationSeconds: number | null;
+}
+
+export interface LiveMapDeliveryItem {
+  id: string;
+  mapNumber: number;
+  deliveryId: string;
+  recipientName: string;
+  mapStatus: LiveMapDeliveryStatus;
+  rawStatus: string;
+  lat: number | null;
+  lng: number | null;
+  distanceKm: number | null;
+  legDistanceKm: number | null;
+  description: LiveMapDeliveryDescription;
+  route: LiveMapDeliveryRouteInfo | null;
+}
+
+export interface LiveMapRouteSummary {
+  id: string;
+  title: string;
+  status: RouteStatus | string;
+  driverName: string;
+  vehicleInfo: string | null;
+  totalStops: number;
+  estimatedDistanceKm: number | null;
+  originLat: number | null;
+  originLng: number | null;
+  lastLocation: {
+    lat: number;
+    lng: number;
+    recordedAt: string | null;
+  } | null;
+  pathCoordinates: Array<{ lat: number; lng: number }>;
+}
+
+export interface DashboardLiveMapResponse {
+  date: string;
+  base: {
+    address: string | null;
+    lat: number | null;
+    lng: number | null;
+  } | null;
+  summary: {
+    total: number;
+    completed: number;
+    pending: number;
+    issues: number;
+    geocodedCount: number;
+    ungeocodedCount: number;
+    routesCount: number;
+  };
+  routes: LiveMapRouteSummary[];
+  deliveries: LiveMapDeliveryItem[];
+}

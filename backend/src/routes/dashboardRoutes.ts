@@ -14,6 +14,12 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
   );
 
   app.get(
+    '/api/dashboard/live-map',
+    { preHandler: managerPreHandler },
+    dashboardController.getLiveMap
+  );
+
+  app.get(
     '/api/history/routes',
     { preHandler: managerPreHandler },
     dashboardController.listHistoryRoutes

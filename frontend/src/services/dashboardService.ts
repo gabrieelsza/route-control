@@ -1,4 +1,5 @@
 import type {
+  DashboardLiveMapResponse,
   DashboardTodayResponse,
   HistoryRouteDetailResponse,
   HistoryRoutesResponse,
@@ -19,6 +20,15 @@ export const dashboardService = {
     }
     const qs = params.toString();
     return apiRequest<DashboardTodayResponse>(`/dashboard/today${qs ? `?${qs}` : ''}`);
+  },
+
+  getLiveMap(date?: string) {
+    const params = new URLSearchParams();
+    if (date) {
+      params.set('date', date);
+    }
+    const qs = params.toString();
+    return apiRequest<DashboardLiveMapResponse>(`/dashboard/live-map${qs ? `?${qs}` : ''}`);
   },
 
   listHistoryRoutes(filters: HistoryRoutesFilter = {}) {
