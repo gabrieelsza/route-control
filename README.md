@@ -68,19 +68,6 @@ Acesse `http://localhost:5173` no navegador.
 
 ---
 
-## Credenciais de Seed Local (Ambiente de Desenvolvimento)
-
-> Apenas para testes locais (não expostas na interface de login).
-
-| Perfil | E-mail | Senha |
-| :--- | :--- | :--- |
-| **Administrador Geral (`SUPER_ADMIN`)** | `admin@rotas.local` | `Admin@123` |
-| **Gestor — Piloto Messias (`MANAGER`)** | `messias@piloto.local` | `Messias@123` |
-| **Motorista — Carlos (`DRIVER`)** | `carlos@piloto.local` | `Driver@123` |
-| **Motorista — João (`DRIVER`)** | `joao@piloto.local` | `Driver@123` |
-
----
-
 ## Scripts de Qualidade, Testes e Build
 
 ### Backend (`backend/`)
